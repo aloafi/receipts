@@ -30,7 +30,13 @@ export type PendingFile = {
   error: string | null;
 };
 
-export type Account = { company: string; share: string | null; provider: string | null; model: string | null; ai: boolean; budget: number | null };
+export const BLOCKS = { ask: 'اسأل عن الصرف', brief: 'الخلاصة', detail: 'تفصيل الصرف', top: 'أعلى الفواتير', trend: 'الصرف مع الوقت', calendar: 'تقويم الصرف', budget: 'الميزانية', projects: 'المشاريع' } as const;
+export type Block = keyof typeof BLOCKS;
+export const LOOK: Block[] = ['ask', 'brief', 'detail', 'top'];
+export type Prefs = { look?: string[] };
+export const lookOf = (p?: Prefs | null): Block[] => { const l = [...new Set(p?.look ?? [])].filter((b): b is Block => b in BLOCKS); return l.length ? l : LOOK; };
+
+export type Account = { company: string; share: string | null; provider: string | null; model: string | null; ai: boolean; budget: number | null; prefs?: Prefs };
 export type Statement = {
   id: string; month: string; token: string | null; active: boolean; status: 'sent' | 'approved' | 'returned'; note: string; show_files: boolean; total: number; count: number;
   reply: string; reply_name: string; acked: boolean; sent_at: string; seen_at: string | null; decided_at: string | null; changed: boolean; again: boolean;

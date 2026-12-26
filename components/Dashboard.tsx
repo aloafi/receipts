@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { bands, type Insight } from '@/lib/insights';
 import { addDays, addMonths, counted, inside, money, monthKey, MONTHS, PRESETS, range, receiptsWord, round, sum, type Bucket } from '@/lib/stats';
-import type { Item, Project } from '@/lib/types';
+import { lookOf, type Block, type Item, type Project } from '@/lib/types';
 import { analyze, toMonth, type Dim, type Filter } from '@/lib/view';
 import { baseline, monthly } from '@/lib/plan';
+import { Arrange } from './Arrange';
 import { Calendar, Columns, Pace, Spark } from './charts';
 import { Budget, Compare, WhatIf } from './Decide';
 import { Projects } from './Projects';
@@ -57,13 +58,14 @@ function Stat({ name, children, now, was, spark }: { name: string; children: Rea
   return <div className={spark ? 'has-spark' : ''}><dt>{name}</dt><dd>{children}</dd>{spark && <dd className="trail"><Spark {...spark} /></dd>}{d !== null && Math.abs(d) >= 1 && <dd className="was">{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></dd>}</div>;
 }
 
-export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra, projects, onProject, onYear }: {
+export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra, projects, onProject, onYear, prefs, onLook }: {
   items: Item[]; today: string; company: string; budget: number | null; f: Filter; set: (f: Filter) => void;
-  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; onYear: (year: string) => void; projects: Project[]; onProject?: (b: { name: string; rename: string; budget: number | null }) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
+  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; onYear: (year: string) => void; prefs?: string[]; onLook?: (l: Block[]) => Promise<void>; projects: Project[]; onProject?: (b: { name: string; rename: string; budget: number | null }) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
 }) {
   const v = useMemo(() => analyze(items, f, today, budget), [items, f, today, budget]);
   const [dim, setDim] = useState<Dim['id'] | null>(null);
   const [part, setPart] = useState<'look' | 'study' | 'decide' | 'year' | 'extra'>('look');
+  const [sort, setSort] = useState(false);
   const [peek, setPeek] = useState<Insight | null>(null);
   const shown = useCount(Math.round(v.total));
   const d = v.dims.find((x) => x.id === dim) ?? v.dims[0];
@@ -91,11 +93,49 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
     else set({ ...f, preset: 'custom', custom: { from: key, to: addDays(key, 6) } });
   };
 
+  const hasProjects = projects.some((p) => p.budget || every.some((i) => i.project === p.name));
+  const blocks: Record<Block, ReactNode> = {
+    ask,
+    brief: v.insights.length > 0 && (
+            <section className="brief">
+              <h2>الخلاصة</h2>
+              <ul>{v.insights.map((x) => { const Icon = ICON[x.tone]; return <li key={x.id} className={x.tone}><Icon /><p>{x.text}{x.ids && <button className="link" onClick={() => setPeek(x)}>شوفها</button>}</p></li>; })}</ul>
+            </section>
+          ),
+    detail: d && (
+            <section className="paper summary">
+              <header><h2>تفصيل الصرف</h2>{v.dims.length > 1 && <div className="seg" role="group" aria-label="التفصيل حسب">{v.dims.map((x) => <button key={x.id} aria-pressed={x.id === d.id} onClick={() => setDim(x.id)}>{x.name}</button>)}</div>}</header>
+              <ul className="lines">
+                {d.rows.slice(0, 12).map((c) => (
+                  <li key={c.key}><button onClick={() => pick(d.id, c.key)}><span>{c.name}</span><i /><bdi>{round(c.total)}</bdi><small><bdi>{pct(c.total, v.total)}%</bdi></small></button></li>
+                ))}
+                {d.rows.length > 12 && <li><div><span>{d.rows.length - 12} غيرها</span><i /><bdi>{round(sum(d.rows.slice(12).map((x) => ({ amount: x.total }))))}</bdi><small><bdi>{pct(sum(d.rows.slice(12).map((x) => ({ amount: x.total }))), v.total)}%</bdi></small></div></li>}
+              </ul>
+              <p className="grand"><span>المجموع</span><Riyal n={v.total} exact /></p>
+              {v.verified > 0 && <p className="trust"><I.seal width={18} height={18} />{v.verified === v.list.length ? `كل المبالغ (${v.verified}) مطابقة للملفات الأصلية` : `${v.verified} من ${v.list.length} مطابقة للملفات الأصلية`}</p>}
+            </section>
+          ),
+    top: v.list.length > 0 && (
+          <section className="chart">
+            <header><h2>أعلى الفواتير</h2>{onList && <button className="link" onClick={onList}>كل الفواتير</button>}</header>
+            <ul className="rows">{v.top.map((i) => <Row key={i.id} i={i} onItem={onItem} flag={v.odd.has(i.id) ? 'أعلى من ضعف المعتاد' : null} />)}</ul>
+          </section>
+    ),
+    trend: v.t.buckets.length > 1 && <Columns wide title={v.t.unit === 'day' ? 'الصرف كل يوم' : v.t.unit === 'week' ? 'الصرف كل أسبوع' : 'الصرف كل شهر'} data={v.t.buckets}
+            avgLabel={v.t.unit === 'day' ? 'المتوسط اليومي' : v.t.unit === 'week' ? 'المتوسط الأسبوعي' : 'المتوسط الشهري'} avg={v.total / v.t.buckets.length} />,
+    calendar: span && v.list.length >= 5 && <Calendar list={v.list} from={span.from} to={span.to} today={today} />,
+    budget: <Budget all={v.all} today={today} budget={budget} plain={v.plain} save={onBudget} />,
+    projects: v.plain && <Projects all={v.all} projects={projects} save={onProject} onPick={(project) => { set({ ...f, preset: 'all', project }); setPart('look'); scrollTo(0, 0); }} />,
+  };
+  const shownBlocks = lookOf({ look: prefs }), rest = shownBlocks.filter((b) => b !== 'ask' && blocks[b]);
+
   return (
     <div className="dash">
-      {part !== 'extra' && part !== 'year' && <Periods f={f} set={set} />}
+      <div className="head">
       <div className="views seg" role="group" aria-label="أقسام الملخص">
         {([['look', 'النظرة'], ['study', 'التحليل'], ['decide', 'القرار'], ['year', 'السنة'], ...(extra ? [['extra', extra.name] as const] : [])] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => { setPart(k); if (k === 'extra') extra?.open(); }}>{n}{k === 'extra' && extra?.badge ? <b><bdi>{extra.badge}</bdi></b> : null}</button>)}
+      </div>
+      {part !== 'extra' && part !== 'year' && <Periods f={f} set={set} />}
       </div>
       {part === 'extra' && extra ? extra.el : part === 'year' ? <Year all={every} today={today} budget={budget} onItem={onItem} print={onYear} onMonth={(k) => { set(toMonth({ ...f, category: null, vendor: null, project: null }, k, today)); setPart('look'); scrollTo(0, 0); }} /> : <>
       <section className={`hero${look ? '' : ' brief-hero'}`}>
@@ -131,41 +171,14 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
         )}
       </section>
 
-      {look && ask}
+      {look && shownBlocks.includes('ask') && ask}
 
       {!v.list.length ? <p className="none">ما فيه فواتير في هذه الفترة. جرّب «الكل».</p> : <>
-        {look && <div className="desk">
-          {v.insights.length > 0 && (
-            <section className="brief">
-              <h2>الخلاصة</h2>
-              <ul>{v.insights.map((x) => { const Icon = ICON[x.tone]; return <li key={x.id} className={x.tone}><Icon /><p>{x.text}{x.ids && <button className="link" onClick={() => setPeek(x)}>شوفها</button>}</p></li>; })}</ul>
-            </section>
-          )}
-          {d && (
-            <section className="paper summary">
-              <header><h2>تفصيل الصرف</h2>{v.dims.length > 1 && <div className="seg" role="group" aria-label="التفصيل حسب">{v.dims.map((x) => <button key={x.id} aria-pressed={x.id === d.id} onClick={() => setDim(x.id)}>{x.name}</button>)}</div>}</header>
-              <ul className="lines">
-                {d.rows.slice(0, 12).map((c) => (
-                  <li key={c.key}><button onClick={() => pick(d.id, c.key)}><span>{c.name}</span><i /><bdi>{round(c.total)}</bdi><small><bdi>{pct(c.total, v.total)}%</bdi></small></button></li>
-                ))}
-                {d.rows.length > 12 && <li><div><span>{d.rows.length - 12} غيرها</span><i /><bdi>{round(sum(d.rows.slice(12).map((x) => ({ amount: x.total }))))}</bdi><small><bdi>{pct(sum(d.rows.slice(12).map((x) => ({ amount: x.total }))), v.total)}%</bdi></small></div></li>}
-              </ul>
-              <p className="grand"><span>المجموع</span><Riyal n={v.total} exact /></p>
-              {v.verified > 0 && <p className="trust"><I.seal width={18} height={18} />{v.verified === v.list.length ? `كل المبالغ (${v.verified}) مطابقة للملفات الأصلية` : `${v.verified} من ${v.list.length} مطابقة للملفات الأصلية`}</p>}
-            </section>
-          )}
-        </div>}
-
-        {look && (
-          <section className="chart">
-            <header><h2>أعلى الفواتير</h2>{onList && <button className="link" onClick={onList}>كل الفواتير</button>}</header>
-            <ul className="rows">{v.top.map((i) => <Row key={i.id} i={i} onItem={onItem} flag={v.odd.has(i.id) ? 'أعلى من ضعف المعتاد' : null} />)}</ul>
-          </section>
-        )}
+        {look && <div className={`desk n${rest.length}`}>{rest.map((b) => <div key={b} className="block">{blocks[b]}</div>)}</div>}
+        {look && onLook && <button className="btn quiet arrange-open" onClick={() => setSort(true)}><I.gear />رتّب النظرة</button>}
 
         {part === 'study' && <div className="charts">
-          {v.t.buckets.length > 1 && <Columns wide title={v.t.unit === 'day' ? 'الصرف كل يوم' : v.t.unit === 'week' ? 'الصرف كل أسبوع' : 'الصرف كل شهر'} data={v.t.buckets}
-            avgLabel={v.t.unit === 'day' ? 'المتوسط اليومي' : v.t.unit === 'week' ? 'المتوسط الأسبوعي' : 'المتوسط الشهري'} avg={v.total / v.t.buckets.length} />}
+          {blocks.trend}
           <div className="flow">
 
           {v.vendors.length > 1 && (
@@ -184,7 +197,7 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
             </section>
           )}
 
-          {span && v.list.length >= 5 && <Calendar list={v.list} from={span.from} to={span.to} today={today} />}
+          {blocks.calendar}
 
           {band && (() => {
             const name = (b: (typeof band)[0]) => (b.hi === Infinity ? `${round(b.lo)} وفوق` : `${round(b.lo)} إلى ${round(b.hi)}`);
@@ -212,10 +225,11 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
           </div>
         </div>}
 
-        {part === 'decide' && <div className="decisions">{v.plain && <Projects all={v.all} projects={projects} save={onProject} onPick={(project) => { set({ ...f, preset: 'all', project }); setPart('look'); scrollTo(0, 0); }} />}<Budget all={v.all} today={today} budget={budget} plain={v.plain} save={onBudget} /><Compare all={v.all} today={today} /><WhatIf all={v.all} today={today} /></div>}
+        {part === 'decide' && <div className="decisions">{hasProjects && blocks.projects}{blocks.budget}<Compare all={v.all} today={today} /><WhatIf all={v.all} today={today} />{!hasProjects && blocks.projects}</div>}
       </>}
       </>}
 
+      {sort && onLook && <Arrange look={shownBlocks} save={onLook} onClose={() => setSort(false)} />}
       {peek && (() => {
         const l = v.list.filter((i) => peek.ids!.includes(i.id)).sort((a, b) => b.amount - a.amount);
         return <Dialog title={receiptsWord(l.length)} onClose={() => setPeek(null)}><p className="lead">{peek.text}</p><ul className="rows">{l.map((i) => <Row key={i.id} i={i} onItem={onItem ? (x) => { setPeek(null); onItem(x); } : undefined} />)}</ul></Dialog>;

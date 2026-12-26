@@ -25,6 +25,7 @@ export function Year({ all, today, budget, onMonth, onItem, print }: { all: Coun
           {y.change !== null && Math.abs(y.change) >= 0.5 ? <p className={`delta ${y.change > 0 ? 'more' : 'less'}`}>{y.change > 0 ? '▲' : '▼'} <bdi>{Math.round(Math.abs(y.change))}%</bdi> {y.change > 0 ? 'أكثر' : 'أقل'} عن {y.live ? 'نفس الفترة من ' : ''}{+year - 1}</p> : <p className="delta">{y.live ? 'من أول السنة لليوم' : 'صرف السنة كاملة'}</p>}
           {y.guess !== null && <p className="guess-text">المتوقع نهاية السنة <b><bdi>{round(y.guess)}</bdi></b> ريال تقريباً</p>}
         </div>
+        {y.bars.length > 1 && <figure className="hero-bars big-only" aria-hidden>{y.bars.map((b) => { const h = `${(b.total / y.peak) * 100}%`; return <div key={b.key}><span><i style={{ height: h }} />{b.total > 0 && <b style={{ bottom: h }}><bdi>{round(b.total)}</bdi></b>}</span><small>{b.label}</small></div>; })}</figure>}
         {y.count > 0 && <dl className="stats">
           <div><dt>الفواتير</dt><dd><bdi>{round(y.count)}</bdi></dd></div>
           <div><dt>المتوسط الشهري</dt><dd><Riyal n={y.avg.month} /></dd></div>

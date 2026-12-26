@@ -13,7 +13,7 @@ export function niceMax(v: number) {
 export function Columns({ title, data, avgLabel, avg, count, rest, wide }: { title: string; data: Bucket[]; avgLabel?: string; avg?: number; count?: boolean; rest?: ReactNode; wide?: boolean }) {
   const [on, setOn] = useState<string | null>(null);
   const val = (b: Bucket) => (count ? b.count : b.total);
-  const top = niceMax(Math.max(...data.map(val), avg ?? 0));
+  const top = count ? Math.max(4, Math.ceil(niceMax(Math.max(...data.map(val))) / 4) * 4) : niceMax(Math.max(...data.map(val), avg ?? 0));
   const peak = data.reduce((a, b) => (val(b) > val(a) ? b : a), data[0]);
   const cur = data.find((b) => b.key === on);
   const every = Math.ceil(data.length / 8);
