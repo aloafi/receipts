@@ -24,6 +24,7 @@ export const I = {
   search: P('M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5L20 20'),
   zip: P('M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10'),
   chat: P('M4 5h16v11H9l-5 4z'),
+  bin: P('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5'),
   play: P('M4 5h16v11H4zM12 16v4M8 20h8'),
   more: P('M14 7l-5 5 5 5'),
   rise: P('M4 17l6-6 4 4 6-8M15 7h5v5'),

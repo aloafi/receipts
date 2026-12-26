@@ -9,6 +9,7 @@ import Ask from './Ask';
 import Dashboard, { firstFilter } from './Dashboard';
 import Export from './Export';
 import Gate from './Gate';
+import { Log, Toast, Trash, type Note } from './History';
 import List from './List';
 import Present from './Present';
 import { Report, usePrint } from './Report';
@@ -33,6 +34,8 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const [sheet, setSheet] = useState<Partial<Item> | null>(null);
   const [out, setOut] = useState(false);
   const [show, setShow] = useState(false);
+  const [box, setBox] = useState<'trash' | 'log' | null>(null), [toast, setToast] = useState<Note | null>(null);
+  const hush = useCallback(() => setToast(null), []);
   const endShow = useCallback(() => setShow(false), []);
   const p = usePrint();
 
@@ -102,6 +105,10 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const stuck = data.files.filter((x) => x.status !== 'uploading' && !liveIds.has(x.id));
   const review = items.filter((i) => i.review || i.amount === null || !i.spent_on || dups.has(i.id)).length + stuck.length;
   const setAccount = (p: Partial<Account>) => setData((d) => d && { ...d, account: { ...d.account, ...p } });
+  const gone = (ids: Set<string>) => {
+    setData((d) => d && { ...d, items: d.items.filter((x) => !ids.has(x.id)) });
+    setToast({ text: `راحت ${receiptsWord(ids.size)} للسلة`, undo: async () => addItems((await api<{ items: Item[] }>('trash', 'POST', { ids: [...ids] })).items) });
+  };
   const setStatements = (statements: Statement[]) => setData((d) => d && { ...d, statements });
   const fresh = data.statements.filter((s) => s.active && s.status !== 'sent' && !s.acked).length;
   const retry = (l: PendingFile[]) => { resume(l); go('upload'); };
@@ -127,9 +134,9 @@ export default function App({ first, ready, today: day, down }: { first: All | n
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
       {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
       {tab === 'list' && <List items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
-        onItems={addItems} onGone={(ids) => setData((d) => d && { ...d, items: d.items.filter((x) => !ids.has(x.id)) })}
+        onItems={addItems} onGone={gone}
         onManual={(x) => setSheet({ file_id: x.id, title: x.note })} onRetry={retry} onFileGone={(id) => setData({ ...data, files: data.files.filter((x) => x.id !== id) })} />}
-      {tab === 'settings' && <Settings a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
+      {tab === 'settings' && <Settings onTrash={() => setBox('trash')} onLog={() => setBox('log')} a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
         onLogout={async () => { await api('auth', 'POST', { action: 'logout' }).catch(() => {}); setData(null); setF(null); go('home'); setState('gate'); }} />}
 
       <nav className="tabs">
@@ -139,13 +146,16 @@ export default function App({ first, ready, today: day, down }: { first: All | n
         })}
       </nav>
 
+      {box === 'trash' && <Trash onBack={addItems} onClose={() => setBox(null)} />}
+      {box === 'log' && <Log items={items} onClose={() => setBox(null)} />}
+      {toast && <Toast note={toast} onClose={hush} />}
       {out && view && <Export v={view} items={items} company={account.company} today={today} link={account.share ? `${location.origin}/m/${account.share}` : null} print={p.print} files onClose={() => setOut(false)} />}
       {show && view && <Present v={view} company={account.company} onClose={endShow} />}
       {p.on && view && <Report v={view} company={account.company} today={today} />}
 
       {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} onClose={() => setSheet(null)}
         onSaved={(i) => { setData((d) => d && { ...d, items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}
-        onDeleted={(id) => { setData((d) => d && { ...d, items: d.items.filter((x) => x.id !== id) }); setSheet(null); }} />}
+        onDeleted={(id) => { gone(new Set([id])); setSheet(null); }} />}
     </main>
   );
 }

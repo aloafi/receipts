@@ -1,5 +1,5 @@
 import { validDate } from '@/lib/ai';
-import { my, remove, route } from '@/lib/db';
+import { my, route } from '@/lib/db';
 import { CATEGORIES } from '@/lib/types';
 
 export const POST = route(async (req: Request) => {
@@ -32,6 +32,5 @@ export const PATCH = route(async (req: Request) => {
 });
 
 export const DELETE = route(async (req: Request) => {
-  const p = await my<string | null>('rcpt_item_delete', { p_id: (await req.json()).id });
-  if (p) await remove(p).catch(() => {});
+  await my('rcpt_trash_put', { p_ids: [String((await req.json()).id)] });
 });

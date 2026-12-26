@@ -21,7 +21,7 @@ test('كل دالة بيانات ترفض الرمز الخاطئ', async () => 
     rcpt_all: {}, rcpt_file_new: { p_name: 'a', p_mime: 'image/png', p_size: 1, p_sha: 's', p_note: '' }, rcpt_file_get: { p_id: id },
     rcpt_file_set: { p_id: id, p_status: 'pending', p_error: null }, rcpt_file_claim: { p_id: id }, rcpt_file_done: { p_id: id, p_items: [] },
     rcpt_file_delete: { p_id: id }, rcpt_item_save: { p_id: null, p_data: {} }, rcpt_item_delete: { p_id: id }, rcpt_company: { p_name: 'x' },
-    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_stmt_list: {}, rcpt_stmt_send: { p_month: '2026-12', p_note: '', p_files: true, p_brief: [] }, rcpt_stmt_stop: { p_id: id }, rcpt_stmt_ack: {}, rcpt_budget: { p_budget: 5 }, rcpt_item_check: { p_id: id, p_verified: 'qr', p_vat: 1, p_review: null }, rcpt_items_bulk: { p_ids: [id], p_title: 'x', p_category: null }, rcpt_items_drop: { p_ids: [id] }, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
+    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_trash_put: { p_ids: [id] }, rcpt_trash_list: {}, rcpt_trash_back: { p_ids: [id] }, rcpt_trash_purge: { p_ids: [id] }, rcpt_log: { p_item: null }, rcpt_stmt_list: {}, rcpt_stmt_send: { p_month: '2026-12', p_note: '', p_files: true, p_brief: [] }, rcpt_stmt_stop: { p_id: id }, rcpt_stmt_ack: {}, rcpt_budget: { p_budget: 5 }, rcpt_item_check: { p_id: id, p_verified: 'qr', p_vat: 1, p_review: null }, rcpt_items_bulk: { p_ids: [id], p_title: 'x', p_category: null }, rcpt_items_drop: { p_ids: [id] }, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
   };
   const { rows } = await db.query("select proname from pg_proc where proname like 'rcpt\\_%' and 'p_token' = any(proargnames)");
   assert.deepEqual(rows.map((r) => r.proname).filter((n) => n !== 'rcpt_logout').sort(), Object.keys(calls).sort());
@@ -141,6 +141,53 @@ test('الكشف: أصول الفواتير بإذن المالك وللكشف �
   await rpc(db, 'rcpt_stmt_stop', { p_token, p_id: yes.id });
   assert.equal(await can(yes.token, inn.path), false);
   for (const i of (await rpc(db, 'rcpt_all', { p_token })).items) await rpc(db, 'rcpt_item_delete', { p_token, p_id: i.id });
+});
+
+test('السلة: حذف ثم استرجاع بنفس البيانات، والملف ما ينحذف إلا مع آخر فاتورة', async () => {
+  const p_token = T.t, all = () => rpc(db, 'rcpt_all', { p_token }), mk = (sha) => rpc(db, 'rcpt_file_new', { p_token, p_name: 'a', p_mime: 'image/png', p_size: 1, p_sha: sha, p_note: '' });
+  const f = await mk('t1'), it = { title: 'فاتورة أوبر', vendor: 'أوبر', category: 'مواصلات', amount: 24.5, vat: 3.2, spent_on: '2026-12-01', receipt_no: 'N1' };
+  await rpc(db, 'rcpt_file_done', { p_token, p_id: f.id, p_items: [it, { ...it, amount: 9 }] });
+  const [a, b] = (await all()).items;
+  assert.equal(await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [a.id] }), 1);
+  assert.equal((await all()).items.length, 1);
+  assert.equal((await mk('t1')).trashed, false);
+  assert.deepEqual(await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: null }), []);
+  assert.equal((await rpc(db, 'rcpt_trash_list', { p_token })).length, 1);
+  const [back] = await rpc(db, 'rcpt_trash_back', { p_token, p_ids: [a.id] });
+  assert.deepEqual(back, a);
+  assert.equal((await rpc(db, 'rcpt_trash_back', { p_token, p_ids: [a.id] })).length, 1);
+  assert.equal((await all()).items.length, 2);
+  await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [a.id, b.id] });
+  assert.equal((await mk('t1')).trashed, true);
+  assert.deepEqual(await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: [a.id] }), []);
+  assert.deepEqual(await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: [b.id] }), [f.path]);
+  // ملف في كشف مرسل يبقى بعد الحذف النهائي، ورفعه من جديد ما ينرفض
+  const k = await mk('t2');
+  const [ki] = (await rpc(db, 'rcpt_file_done', { p_token, p_id: k.id, p_items: [{ ...it, spent_on: '2026-10-03' }] })).items ?? (await all()).items.filter((x) => x.file_id === k.id);
+  await rpc(db, 'rcpt_stmt_send', { p_token, p_month: '2026-10', p_note: '', p_files: true, p_brief: [] });
+  await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [ki.id] });
+  assert.deepEqual(await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: [ki.id] }), []);
+  assert.equal((await db.query('select count(*)::int n from receipts.files where id = $1', [k.id])).rows[0].n, 1);
+  assert.ok((await mk('t2')).path);
+  // القديم ينظف لحاله
+  const c = await rpc(db, 'rcpt_item_save', { p_token, p_id: null, p_data: { title: 'x', amount: 1, spent_on: '2026-12-01' } });
+  await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [c.id] });
+  await db.query("update receipts.trash set deleted_at = now() - interval '31 days' where id = $1", [c.id]);
+  await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: null });
+  assert.equal((await rpc(db, 'rcpt_trash_list', { p_token })).length, 0);
+});
+
+test('السجل يكتب التعديل الفعلي فقط', async () => {
+  const p_token = T.t, i = await rpc(db, 'rcpt_item_save', { p_token, p_id: null, p_data: { title: 'x', vendor: 'v', amount: 10, spent_on: '2026-12-01' } });
+  await rpc(db, 'rcpt_item_check', { p_token, p_id: i.id, p_verified: 'qr', p_vat: 1, p_review: null });
+  await rpc(db, 'rcpt_item_save', { p_token, p_id: i.id, p_data: { note: 'n' } });
+  assert.equal((await rpc(db, 'rcpt_log', { p_token, p_item: i.id })).length, 0);
+  await rpc(db, 'rcpt_item_save', { p_token, p_id: i.id, p_data: { amount: 12, title: 'y' } });
+  const [l] = await rpc(db, 'rcpt_log', { p_token, p_item: i.id });
+  assert.deepEqual([l.detail.amount, l.detail.title, l.detail.vendor], [[10, 12], ['x', 'y'], undefined]);
+  await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [i.id] }); await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: [i.id] });
+  const acts = (await rpc(db, 'rcpt_log', { p_token, p_item: null })).map((x) => x.action);
+  for (const a of ['edit', 'trash', 'back', 'purge', 'sent', 'approved', 'returned', 'budget']) assert.ok(acts.includes(a), a);
 });
 
 test('رابط المدير يشتغل وينقفل', async () => {

@@ -70,9 +70,9 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
       const sha = hex(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
       const { blob, mime } = await shrink(f);
       j.proof ??= prove(f, mimeOf(f));
-      const r = await api<{ id?: string; url?: string; error?: string; status?: string }>('files', 'POST', { name: f.name, mime, size: blob.size, sha, note: j.note });
+      const r = await api<{ id?: string; url?: string; error?: string; status?: string; trashed?: boolean }>('files', 'POST', { name: f.name, mime, size: blob.size, sha, note: j.note });
       if (r.error === 'duplicate') {
-        if (r.status === 'done') return put(j, { step: 'dup', msg: 'مرفوعة من قبل', file: undefined });
+        if (r.status === 'done') return put(j, { step: 'dup', msg: r.trashed ? 'في سلة المحذوفات' : 'مرفوعة من قبل', file: undefined });
         return put(j, { id: r.id, step: 'wait', file: undefined });
       }
       if (r.error || !r.url) return put(j, { step: 'fail', msg: r.error === 'too_big' ? 'الملف أكبر من 15 ميجا' : 'نوع الملف غير مدعوم', file: undefined });

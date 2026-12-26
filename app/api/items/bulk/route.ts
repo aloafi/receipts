@@ -1,4 +1,4 @@
-import { my, remove, route } from '@/lib/db';
+import { my, route } from '@/lib/db';
 import { CATEGORIES } from '@/lib/types';
 
 const ids = (v: unknown) => (Array.isArray(v) ? v.map(String).slice(0, 2000) : []);
@@ -9,6 +9,5 @@ export const POST = route(async (req: Request) => {
 });
 
 export const DELETE = route(async (req: Request) => {
-  const paths = await my<string[]>('rcpt_items_drop', { p_ids: ids((await req.json()).ids) });
-  if (paths.length) await remove(paths).catch(() => {});
+  await my('rcpt_trash_put', { p_ids: ids((await req.json()).ids) });
 });

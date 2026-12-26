@@ -8,7 +8,7 @@ const NAMES: Record<string, string> = { gemini: 'Google Gemini', openai: 'OpenAI
 
 const VERCEL = 'https://vercel.com/draloafi-7579s-projects/receipts/settings/environment-variables';
 
-export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void }) {
+export default function Settings({ a, set, onAi, onLogout, onTrash, onLog }: { a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void; onTrash: () => void; onLog: () => void }) {
   const [name, setName] = useState(a.company);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? '');
   const [budget, setBudget] = useState(a.budget ? String(a.budget) : '');
@@ -83,6 +83,11 @@ export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: 
           <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
         </>}
         <Msg k="ai" />
+      </section>
+
+      <section className="paper">
+        <h2>السجل والمحذوفات</h2>
+        <ul className="options"><li><button className="option" onClick={onTrash}><I.bin /><span>سلة المحذوفات<small>ترجّع اللي انحذف خلال 30 يوم</small></span><I.more /></button></li><li><button className="option" onClick={onLog}><I.note /><span>سجل التغييرات<small>كل تعديل وحذف وكشف، ومتى صار</small></span><I.more /></button></li></ul>
       </section>
 
       <section className="paper">

@@ -70,7 +70,7 @@ export default function List({ items, files, dups, today, f, set, onItem, onManu
         <Dialog title={edit === 'title' ? `اسم جديد لـ ${receiptsWord(sel.size)}` : edit === 'category' ? `نوع جديد لـ ${receiptsWord(sel.size)}` : `حذف ${receiptsWord(sel.size)}`} onClose={() => setEdit(null)}>
           {edit === 'title' && <form className="stack" onSubmit={(e) => { e.preventDefault(); change({ title }); }}><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: مشاوير العملاء" aria-label="الاسم الجديد" maxLength={200} autoFocus /><button className="btn main wide" disabled={busy || !title.trim()}>حفظ</button></form>}
           {edit === 'category' && <div className="choices">{CATEGORIES.map((c) => <button key={c} className="btn quiet" disabled={busy} onClick={() => change({ category: c })}>{c}</button>)}</div>}
-          {edit === 'drop' && <><p className="lead">تنحذف نهائياً مع ملفاتها، وما ترجع.</p><button className="btn danger wide" disabled={busy} onClick={() => apply(async () => { await api('items/bulk', 'DELETE', { ids: [...sel] }); onGone(sel); })}>احذف {receiptsWord(sel.size)}</button></>}
+          {edit === 'drop' && <><p className="lead">تروح لسلة المحذوفات، وتقدر ترجعها خلال 30 يوم.</p><button className="btn danger wide" disabled={busy} onClick={() => apply(async () => { await api('items/bulk', 'DELETE', { ids: [...sel] }); onGone(sel); })}>احذف {receiptsWord(sel.size)}</button></>}
         </Dialog>
       )}
     </div>
