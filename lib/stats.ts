@@ -127,5 +127,6 @@ export const fixed2 = (n: number) => new Intl.NumberFormat('en-US', { minimumFra
 export const round = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: n !== 0 && Math.abs(n) < 100 ? 1 : 0 }).format(n);
 export const compact = (n: number) => (Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : round(n));
 export const receiptsWord = (n: number) => (n === 1 ? 'فاتورة واحدة' : n === 2 ? 'فاتورتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} فواتير` : `${n} فاتورة`);
+export const daysWord = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يوم`);
 export const notesWord = (n: number) => (n === 1 ? 'ملاحظة واحدة' : n === 2 ? 'ملاحظتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} ملاحظات` : `${n} ملاحظة`);
 export const dateText = (d: string) => { const [y, m, day] = d.split('-').map(Number); return `${day} ${MONTHS[m - 1]} ${y}`; };

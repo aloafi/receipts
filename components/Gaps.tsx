@@ -1,11 +1,9 @@
 'use client';
 import { useState } from 'react';
 import type { Gap } from '@/lib/gaps';
-import { dateText, DAYS, group, money, receiptsWord, round, weekday } from '@/lib/stats';
+import { dateText, DAYS, daysWord, group, money, receiptsWord, round, weekday } from '@/lib/stats';
 import { monthName } from './StatementView';
 import { Dialog } from './ui';
-
-export const daysWord = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يوم`);
 
 /** الأيام اللي يمكن ناقصتها فواتير. للمالك فقط، وما تظهر للمدير */
 export function Gaps({ list, done, onUpload, onClose }: { list: Gap[]; done: (days: string[]) => Promise<void>; onUpload: () => void; onClose: () => void }) {

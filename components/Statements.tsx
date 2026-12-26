@@ -1,15 +1,14 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { counted, group, money, notesWord, receiptsWord } from '@/lib/stats';
+import { counted, daysWord, group, money, notesWord, receiptsWord } from '@/lib/stats';
 import type { Gap } from '@/lib/gaps';
 import type { Item, Statement } from '@/lib/types';
 import { analyze, toMonth } from '@/lib/view';
-import { daysWord } from './Gaps';
 import { monthName, when } from './StatementView';
 import { Dialog, I, Notice, Riyal } from './ui';
 
-const said = (v: ReturnType<typeof analyze>) => [...(v.usual ? [`${v.verdict.text}${v.why ? `. ${v.why}` : '.'}`] : []), ...v.insights.map((i) => i.text)].slice(0, 6);
+const said = (v: ReturnType<typeof analyze>) => [...(v.usual || v.budget ? [`${v.verdict.text}${v.why ? `. ${v.why}` : '.'}`] : []), ...v.insights.map((i) => i.text)].slice(0, 6);
 const url = (t: string) => `${location.origin}/s/${t}`;
 
 function state(s: Statement | undefined): { text: string; tone: 'none' | 'wait' | 'ok' | 'back' } {
