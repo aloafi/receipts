@@ -1,14 +1,16 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
+import { gaps } from '@/lib/gaps';
 import { counted, duplicates, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
-import type { Account, All, Item, PendingFile, Project, Statement } from '@/lib/types';
+import type { Account, All, Item, PendingFile, Prefs, Project, Statement } from '@/lib/types';
 import { analyze, type Filter } from '@/lib/view';
 import { yearly } from '@/lib/year';
 import Ask from './Ask';
 import Dashboard, { firstFilter } from './Dashboard';
 import Export from './Export';
+import { daysWord, Gaps } from './Gaps';
 import Gate from './Gate';
 import { Log, Toast, Trash, type Note } from './History';
 import List from './List';
@@ -36,7 +38,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const [sheet, setSheet] = useState<Partial<Item> | null>(null);
   const [out, setOut] = useState(false);
   const [show, setShow] = useState(false);
-  const [box, setBox] = useState<'trash' | 'log' | null>(null), [toast, setToast] = useState<Note | null>(null);
+  const [box, setBox] = useState<'trash' | 'log' | 'gaps' | null>(null), [toast, setToast] = useState<Note | null>(null);
   const hush = useCallback(() => setToast(null), []);
   const endShow = useCallback(() => setShow(false), []);
   const p = usePrint();
@@ -88,6 +90,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   }, [load, state]);
 
   const dups = useMemo(() => duplicates(data?.items ?? []), [data?.items]);
+  const holes = useMemo(() => gaps((data?.items ?? []).filter(counted), today, data?.account.prefs?.full), [data?.items, data?.account.prefs?.full, today]);
   const vendors = useMemo(() => [...new Set((data?.items ?? []).map((i) => i.vendor).filter(Boolean))], [data?.items]);
 
   // المطابقة تشتغل لحالها مرة لكل زيارة، بعد ما الصفحة تهدأ، وما تزاحم الرفع
@@ -110,6 +113,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const asks = new Map(data.statements.filter((s) => s.active && s.status === 'returned').flatMap((s) => s.marks.map((m) => [m.id, `${s.reply_name}: ${m.text}`] as const)));
   const review = items.filter((i) => asks.has(i.id) || i.review || i.amount === null || !i.spent_on || dups.has(i.id)).length + stuck.length;
   const setAccount = (p: Partial<Account>) => setData((d) => d && { ...d, account: { ...d.account, ...p } });
+  const setPrefs = async (p: Prefs) => { const prefs = { ...account.prefs, ...p }; await api('settings', 'POST', { action: 'prefs', ...prefs }); setAccount({ prefs }); };
   const gone = (ids: Set<string>) => {
     setData((d) => d && { ...d, items: d.items.filter((x) => !ids.has(x.id)) });
     setToast({ text: `راحت ${receiptsWord(ids.size)} للسلة`, undo: async () => addItems((await api<{ items: Item[] }>('trash', 'POST', { ids: [...ids] })).items) });
@@ -130,12 +134,14 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {tab !== 'settings' && !account.ai && <Notice tone="info" action={<button className="link" onClick={() => go('settings')}>حط المفتاح</button>}>الذكاء الاصطناعي ينتظر مفتاحك عشان يقرأ الفواتير عنك.</Notice>}
       {tab === 'home' && review > 0 && live === 0 && <Notice tone="warn" action={<button className="link" onClick={() => go('list')}>راجعها</button>}>{receiptsWord(review)} تحتاج نظرة منك.</Notice>}
 
+      {((tab === 'home' && review === 0 && live === 0) || tab === 'list') && holes.length > 0 && <Notice tone="info" action={<button className="link" onClick={() => setBox('gaps')}>شوفها</button>}>{daysWord(holes.length)} فيها فواتير أقل من المعتاد. يمكن فيه فواتير ما رفعتها.</Notice>}
+
       {tab === 'home' && live === 0 && (check.state ? <Notice tone="info" action={check.state.done ? <button className="link" onClick={check.hide}>تم</button> : undefined}>{check.state.done ? `طابقنا ${check.state.total} ملف: ${check.state.ok} مطابقة${check.state.bad ? `، و${check.state.bad} تحتاج مراجعة` : ''}${check.state.total - check.state.ok - check.state.bad > 0 ? `، و${check.state.total - check.state.ok - check.state.bad} ما فيها نص ولا رمز نطابق معه` : ''}.` : `نطابق المبالغ مع الملفات الأصلية ${check.state.pct}%`}</Notice>
         : check.todo > 0 && <Notice tone="info" action={<button className="link" onClick={check.start}>طابقها</button>}>{receiptsWord(check.todo)} نقدر نتأكد من مبالغها من الملف الأصلي.</Notice>)}
 
-      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} projects={data.projects} onYear={p.print} prefs={account.prefs?.look} onLook={async (look) => { await api('settings', 'POST', { action: 'look', look }); setAccount({ prefs: { look } }); }} onProject={async (b) => { const r = await api<{ projects?: Project[] }>('projects', 'POST', b); if (!r.projects) throw new Error(); setData((d) => d && { ...d, projects: r.projects!, items: b.rename && b.rename !== b.name ? d.items.map((i) => (i.project === b.name ? { ...i, project: b.rename } : i)) : d.items }); }} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
+      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} projects={data.projects} onYear={p.print} prefs={account.prefs?.look} onLook={(look) => setPrefs({ look })} onProject={async (b) => { const r = await api<{ projects?: Project[] }>('projects', 'POST', b); if (!r.projects) throw new Error(); setData((d) => d && { ...d, projects: r.projects!, items: b.rename && b.rename !== b.name ? d.items.map((i) => (i.project === b.name ? { ...i, project: b.rename } : i)) : d.items }); }} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
         extra={{ name: 'الكشوف', badge: fresh ? String(fresh) : undefined, open: () => { if (fresh) api<{ list: Statement[] }>('statements', 'POST', { action: 'ack' }).then((r) => setStatements(r.list)).catch(() => {}); },
-          el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} onItem={setSheet} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
+          el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} onItem={setSheet} holes={holes} onHoles={() => setBox('gaps')} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
       {tab === 'upload' && <Upload projects={projects} jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
       {tab === 'list' && <List asks={asks} projects={projects} items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
@@ -152,6 +158,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       </nav>
 
       {box === 'trash' && <Trash onBack={addItems} onClose={() => setBox(null)} />}
+      {box === 'gaps' && <Gaps list={holes} done={(d) => setPrefs({ full: [...(account.prefs?.full ?? []), ...d] })} onUpload={() => { setBox(null); go('upload'); }} onClose={() => setBox(null)} />}
       {box === 'log' && <Log items={items} onClose={() => setBox(null)} />}
       {toast && <Toast note={toast} onClose={hush} />}
       {out && view && <Export v={view} items={items} company={account.company} today={today} link={account.share ? `${location.origin}/m/${account.share}` : null} print={p.print} files onClose={() => setOut(false)} />}

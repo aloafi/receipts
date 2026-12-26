@@ -83,6 +83,9 @@ export function insights(o: { list: Counted[]; before: Counted[]; all: Counted[]
   const days = group(list, (i) => i.spent_on).sort((a, b) => b.count - a.count);
   if (days[0].count >= 4 && days[0].count >= 2 * (n / days.length)) out.push({ id: 'busy', tone: 'watch', ids: days[0].items.map((i) => i.id), text: `${receiptsWord(days[0].count)} في يوم واحد: ${dateText(days[0].name)}، بمجموع ${riyal(days[0].total)}.` });
 
+  const end = o.r.to && o.r.to < today ? o.r.to : today, from = o.r.from ?? days.reduce((a, x) => (x.name < a ? x.name : a), today), span = daysBetween(from, end);
+  if (n >= 10 && span >= 14 && days.length < span * 0.8 && n / days.length >= 1.3) out.push({ id: 'active', tone: 'fact', text: `الصرف في ${days.length} يوم من ${span}، بمتوسط ${riyal(total / days.length)} لليوم اللي فيه صرف.` });
+
   const vendors = group(list, (i) => i.vendor).filter((g) => g.name);
   if (vendors.length > 1 && total > 0 && vendors[0].total / total >= 0.4) out.push({ id: 'lead', tone: 'fact', text: `${Math.round((vendors[0].total / total) * 100)}% من الصرف على ${vendors[0].name}.` });
   if (o.r.from) {

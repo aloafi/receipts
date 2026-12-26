@@ -2,8 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { counted, group, money, notesWord, receiptsWord } from '@/lib/stats';
+import type { Gap } from '@/lib/gaps';
 import type { Item, Statement } from '@/lib/types';
 import { analyze, toMonth } from '@/lib/view';
+import { daysWord } from './Gaps';
 import { monthName, when } from './StatementView';
 import { Dialog, I, Notice, Riyal } from './ui';
 
@@ -17,12 +19,12 @@ function state(s: Statement | undefined): { text: string; tone: 'none' | 'wait' 
 }
 
 /** الكشوف الشهرية: إرسال للاعتماد ومتابعة الرد */
-export default function Statements({ items, statements, budget, company, today, set, review, onItem }: { items: Item[]; statements: Statement[]; budget: number | null; company: string; today: string; set: (l: Statement[]) => void; review: Set<string>; onItem: (i: Item) => void }) {
+export default function Statements({ items, statements, budget, company, today, set, review, onItem, holes, onHoles }: { holes: Gap[]; onHoles: () => void; items: Item[]; statements: Statement[]; budget: number | null; company: string; today: string; set: (l: Statement[]) => void; review: Set<string>; onItem: (i: Item) => void }) {
   const [open, setOpen] = useState<string | null>(null), [note, setNote] = useState(''), [files, setFiles] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [again, setAgain] = useState(false);
   const months = useMemo(() => group(items.filter(counted), (i) => i.spent_on.slice(0, 7)).sort((a, b) => b.name.localeCompare(a.name)), [items]);
   const live = new Map(statements.filter((s) => s.active).map((s) => [s.month, s]));
   const m = months.find((x) => x.name === open), s = open ? live.get(open) : undefined, past = statements.filter((x) => x.month === open && !x.active);
-  const partial = open === today.slice(0, 7), doubt = m ? m.items.filter((i) => review.has(i.id)).length : 0;
+  const partial = open === today.slice(0, 7), lack = holes.filter((g) => g.day.slice(0, 7) === open).length, doubt = m ? m.items.filter((i) => review.has(i.id)).length : 0;
   // ردودك على ملاحظات المدير: تنحفظ في الجهاز لين ترسل النسخة الجديدة
   const [answers, setAnswers] = useState<Record<string, string>>({}), marks = s?.status === 'returned' ? s.marks : [], key = s ? `rcpt-answers-${s.id}` : '';
   useEffect(() => { let a = {}; try { a = JSON.parse((key && localStorage.getItem(key)) || '{}') ?? {}; } catch {} setAnswers(a); }, [key]);
@@ -61,6 +63,7 @@ export default function Statements({ items, statements, budget, company, today, 
           {marks.length > 0 && <Notice tone={done < marks.length ? 'warn' : 'info'}>{done < marks.length ? `باقي ${notesWord(marks.length - done)} ما رديت عليها.` : `ردودك على ${notesWord(marks.length)} توصل مع الكشف، ومعها كل اللي تغيّر.`}</Notice>}
           {partial && <Notice tone="warn">الشهر ما انتهى. أي فاتورة تضيفها بعد الإرسال ما تدخل في هذا الكشف.</Notice>}
           {doubt > 0 && <Notice tone="warn">{receiptsWord(doubt)} في هذا الشهر تحتاج مراجعة منك قبل الإرسال.</Notice>}
+          {lack > 0 && <Notice tone="warn" action={<button type="button" className="link" onClick={onHoles}>شوفها</button>}>{daysWord(lack)} في هذا الشهر فيها فواتير أقل من المعتاد. تأكد إنك ما نسيت شي.</Notice>}
           <label className="field"><span>ملاحظة لمديرك</span><textarea className="msg" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="اختيارية" /></label>
           <label className="check"><input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} /><span>خله يفتح أصول الفواتير<small>بدونها يشوف الأرقام والتواريخ فقط</small></span></label>
           <button className="btn main wide" disabled={busy}>{busy ? 'نجهز الكشف...' : 'جهّز الكشف'}</button>

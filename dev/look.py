@@ -5,7 +5,7 @@ def rpc(f, b): return json.loads(urllib.request.urlopen(urllib.request.Request(f
 OUT = sys.argv[1]; r = random.Random(5); A, Z = D.date(2026, 8, 11), D.date(2026, 12, 25)
 t = rpc('rcpt_setup', {'p_code': 'dev-setup-code', 'p_password': 'test-pass-1'})['token']; f = rpc('rcpt_file_new', {'p_token': t, 'p_name': 'x', 'p_mime': 'image/png', 'p_size': 1, 'p_sha': 'x', 'p_note': ''})
 work = [A + D.timedelta(i) for i in range((Z - A).days + 1) if (A + D.timedelta(i)).weekday() not in (4, 5)]
-rpc('rcpt_file_done', {'p_token': t, 'p_id': f['id'], 'p_items': [{'title': 'فاتورة أوبر', 'vendor': 'أوبر', 'category': 'مواصلات', 'amount': round(r.uniform(16, 44), 2), 'spent_on': str(r.choice(work)), 'receipt_no': str(i)} for i in range(125)]})
+rpc('rcpt_file_done', {'p_token': t, 'p_id': f['id'], 'p_items': [{'title': 'فاتورة أوبر', 'vendor': 'أوبر', 'category': 'مواصلات', 'amount': round(r.uniform(16, 44), 2), 'spent_on': str(d), 'receipt_no': f'{d}{k}'} for d in sorted(r.sample(work, 60)) for k in range(r.choice([1, 2, 2, 2, 2, 3]))]})
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); errs = []
     for dev, kw in (('p', dict(viewport={'width': 360, 'height': 740}, device_scale_factor=2, is_mobile=True, has_touch=True)), ('m', dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)), ('s', dict(viewport={'width': 320, 'height': 640}, device_scale_factor=2, is_mobile=True, has_touch=True)), ('d', dict(viewport={'width': 1360, 'height': 860}))):
@@ -20,4 +20,5 @@ with sync_playwright() as p:
             for n, i in (('up', 1), ('list', 2), ('set', 3)):
                 g.locator('.tabs button').nth(i).click(); g.wait_for_timeout(400); g.screenshot(path=f'{OUT}/k-{dev}-{th}-{n}.png'); w = g.evaluate('document.documentElement.scrollWidth') - kw['viewport']['width']; assert w <= 0, (dev, n, 'تمرير جانبي', w)
             c.close()
+    c = b.new_context(timezone_id='Asia/Riyadh', viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True); c.add_cookies([{'name': 'rcpt', 'value': t, 'url': 'http://localhost:3101'}]); g = c.new_page(); g.goto('http://localhost:3101/'); g.get_by_text('أقل من المعتاد').wait_for(); g.screenshot(path=f'{OUT}/k-gap-0.png'); g.get_by_role('button', name='شوفها').first.click(); g.wait_for_timeout(300); n = g.locator('.gaps li').count(); g.screenshot(path=f'{OUT}/k-gap-1.png'); g.locator('.gaps button').first.click(); g.wait_for_timeout(500); assert g.locator('.gaps li').count() == n - 1; g.get_by_role('button', name='كلها كاملة').click(); g.get_by_text('كل أيامك كاملة').wait_for(); g.reload(); g.locator('.total').wait_for(); assert g.get_by_text('أقل من المعتاد').count() == 0; print('ok الأيام الناقصة', n)
     print('errors', errs)

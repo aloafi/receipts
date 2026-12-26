@@ -33,7 +33,7 @@ export type PendingFile = {
 export const BLOCKS = { ask: 'اسأل عن الصرف', brief: 'الخلاصة', detail: 'تفصيل الصرف', top: 'أعلى الفواتير', trend: 'الصرف مع الوقت', calendar: 'تقويم الصرف', budget: 'الميزانية', projects: 'المشاريع' } as const;
 export type Block = keyof typeof BLOCKS;
 export const LOOK: Block[] = ['ask', 'brief', 'detail', 'top'];
-export type Prefs = { look?: string[] };
+export type Prefs = { look?: string[]; full?: string[] };
 export const lookOf = (p?: Prefs | null): Block[] => { const l = [...new Set(p?.look ?? [])].filter((b): b is Block => b in BLOCKS); return l.length ? l : LOOK; };
 
 export type Account = { company: string; share: string | null; provider: string | null; model: string | null; ai: boolean; budget: number | null; prefs?: Prefs };
