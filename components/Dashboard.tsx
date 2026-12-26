@@ -54,7 +54,7 @@ function Stat({ name, children, now, was, spark }: { name: string; children: Rea
 
 export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra }: {
   items: Item[]; today: string; company: string; budget: number | null; f: Filter; set: (f: Filter) => void;
-  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; extra?: { name: string; badge?: string; el: ReactNode };
+  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
 }) {
   const v = useMemo(() => analyze(items, f, today, budget), [items, f, today, budget]);
   const [dim, setDim] = useState<Dim['id'] | null>(null);
@@ -86,9 +86,9 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
 
   return (
     <div className="dash">
-      <Periods f={f} set={set} />
+      {part !== 'extra' && <Periods f={f} set={set} />}
       <div className="views seg" role="group" aria-label="أقسام الملخص">
-        {([['look', 'النظرة'], ['study', 'التحليل'], ['decide', 'القرار'], ...(extra ? [['extra', extra.name] as const] : [])] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => setPart(k)}>{n}{k === 'extra' && extra?.badge ? <b><bdi>{extra.badge}</bdi></b> : null}</button>)}
+        {([['look', 'النظرة'], ['study', 'التحليل'], ['decide', 'القرار'], ...(extra ? [['extra', extra.name] as const] : [])] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => { setPart(k); if (k === 'extra') extra?.open(); }}>{n}{k === 'extra' && extra?.badge ? <b><bdi>{extra.badge}</bdi></b> : null}</button>)}
       </div>
       {part === 'extra' && extra ? extra.el : <>
       <section className={`hero${look ? '' : ' brief-hero'}`}>

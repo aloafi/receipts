@@ -1,0 +1,61 @@
+'use client';
+import { useMemo, useState } from 'react';
+import { api } from '@/lib/api';
+import { counted, group, money, receiptsWord } from '@/lib/stats';
+import type { Item, Statement } from '@/lib/types';
+import { analyze, toMonth } from '@/lib/view';
+import { monthName, when } from './StatementView';
+import { Dialog, I, Notice, Riyal } from './ui';
+
+const url = (t: string) => `${location.origin}/s/${t}`;
+
+function state(s: Statement | undefined): { text: string; tone: 'none' | 'wait' | 'ok' | 'back' } {
+  if (!s) return { text: 'ما انرسل', tone: 'none' };
+  if (s.status === 'approved') return { text: `اعتمده ${s.reply_name}`, tone: 'ok' };
+  if (s.status === 'returned') return { text: `رجّعه ${s.reply_name}`, tone: 'back' };
+  return { text: s.seen_at ? 'فتحه وما رد للحين' : 'الرابط جاهز وما انفتح للحين', tone: 'wait' };
+}
+
+/** الكشوف الشهرية: إرسال للاعتماد ومتابعة الرد */
+export default function Statements({ items, statements, budget, company, today, set, review }: { items: Item[]; statements: Statement[]; budget: number | null; company: string; today: string; set: (l: Statement[]) => void; review: Set<string> }) {
+  const [open, setOpen] = useState<string | null>(null), [note, setNote] = useState(''), [files, setFiles] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [again, setAgain] = useState(false);
+  const months = useMemo(() => group(items.filter(counted), (i) => i.spent_on.slice(0, 7)).sort((a, b) => b.name.localeCompare(a.name)), [items]);
+  const live = new Map(statements.filter((s) => s.active).map((s) => [s.month, s]));
+  const m = months.find((x) => x.name === open), s = open ? live.get(open) : undefined, past = statements.filter((x) => x.month === open && !x.active);
+  const partial = open === today.slice(0, 7), doubt = m ? m.items.filter((i) => review.has(i.id)).length : 0;
+  const show = (k: string) => { setOpen(k); setNote(''); setFiles(live.get(k)?.show_files ?? false); setErr(''); setMsg(''); setAgain(false); };
+  const run = async (b: object) => { setBusy(true); setErr(''); setMsg(''); try { const r = await api<{ list?: Statement[]; error?: string }>('statements', 'POST', b); if (r.list) { set(r.list); setAgain(false); } else setErr('ما قدرنا نجهز الكشف'); } catch { setErr('ما وصلنا للخادم، جرّب مرة ثانية'); } setBusy(false); };
+  const send = () => run({ action: 'send', month: open, note, files, brief: analyze(items, toMonth({ preset: 'month', custom: { from: null, to: null }, category: null, vendor: null }, open!, today), today, budget).insights.map((i) => i.text) });
+  const text = s ? `كشف مصاريف ${monthName(s.month)}${company ? ` لـ${company}` : ''}: ${money(s.total)} ريال من ${receiptsWord(s.count)}.\nللمراجعة والاعتماد: ${url(s.token!)}` : '';
+  return (
+    <section className="statements">
+      <p className="lead">أرسل كشف أي شهر لمديرك برابط خاص. يراجعه ويعتمده من جواله، ويطلع لك رده هنا.</p>
+      <ul className="stmts">{months.slice(0, 24).map((x) => { const c = live.get(x.name), t = state(c); return (
+        <li key={x.name}><button onClick={() => show(x.name)}><span className="who">{monthName(x.name)}<small>{receiptsWord(x.count)}</small></span><span className="sum"><Riyal n={x.total} /></span><span className={`chip ${t.tone}`}>{t.text}</span>{c?.changed && <span className="chip back">تغيّر بعد الإرسال</span>}<I.more /></button></li>
+      ); })}</ul>
+      {m && <Dialog title={`كشف ${monthName(m.name)}`} onClose={() => setOpen(null)}>
+        {s && !again ? <>
+          <p className={`verdict ${state(s).tone}`}>{state(s).text}<small>{s.decided_at ? when(s.decided_at) : `تجهّز ${when(s.sent_at)}`}، {money(s.total)} ريال</small></p>
+          {s.reply && <p className="quote"><b>{s.reply_name}:</b> {s.reply}</p>}
+          {s.changed && <Notice tone="warn">فواتير الشهر تغيّرت بعد الإرسال. الكشف عند مديرك على حاله: {money(s.total)} ريال، والحين المجموع {money(m.total)}.</Notice>}
+          {s.status !== 'returned' && <div className="pair">
+            <a className="btn main" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><I.chat />أرسل بواتساب</a>
+            <button className="btn quiet" onClick={async () => { try { await navigator.clipboard.writeText(url(s.token!)); setMsg('انتسخ الرابط'); } catch { setMsg('انسخه من الخانة تحت'); } }}>نسخ الرابط</button>
+          </div>}
+          <input className="copy" readOnly dir="ltr" value={url(s.token!)} onFocus={(e) => e.target.select()} aria-label="رابط الكشف" />
+          {msg && <p className="hint good" role="status">{msg}</p>}
+          <div className="pair"><button className={`btn ${s.status === 'returned' || s.changed ? 'main' : 'quiet'}`} onClick={() => setAgain(true)}>نسخة جديدة</button><button className="btn quiet" disabled={busy} onClick={() => run({ action: 'stop', id: s.id })}>أوقف الرابط</button></div>
+        </> : <form className="stack" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <p className="lead">{receiptsWord(m.count)} بمجموع {money(m.total)} ريال.{s ? ' الرابط القديم يتوقف، وترسل الجديد.' : ''}</p>
+          {partial && <Notice tone="warn">الشهر ما انتهى. أي فاتورة تضيفها بعد الإرسال ما تدخل في هذا الكشف.</Notice>}
+          {doubt > 0 && <Notice tone="warn">{receiptsWord(doubt)} في هذا الشهر تحتاج مراجعة منك قبل الإرسال.</Notice>}
+          <label className="field"><span>ملاحظة لمديرك</span><textarea className="msg" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="اختيارية" /></label>
+          <label className="check"><input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} /><span>خله يفتح أصول الفواتير<small>بدونها يشوف الأرقام والتواريخ فقط</small></span></label>
+          <button className="btn main wide" disabled={busy}>{busy ? 'نجهز الكشف...' : 'جهّز الكشف'}</button>
+        </form>}
+        {err && <p className="hint bad" role="alert">{err}</p>}
+        {past.length > 0 && <details><summary>نسخ سابقة ({past.length})</summary><ul className="past">{past.map((x) => <li key={x.id}>{when(x.sent_at)}: {money(x.total)} ريال، {x.status === 'sent' ? 'توقف بدون رد' : state(x).text}{x.reply && <small>{x.reply}</small>}</li>)}</ul></details>}
+      </Dialog>}
+    </section>
+  );
+}

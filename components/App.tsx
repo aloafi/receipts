@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
 import { duplicates, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
-import type { Account, All, Item, PendingFile } from '@/lib/types';
+import type { Account, All, Item, PendingFile, Statement } from '@/lib/types';
 import { analyze, type Filter } from '@/lib/view';
 import Ask from './Ask';
 import Dashboard, { firstFilter } from './Dashboard';
@@ -14,6 +14,7 @@ import Present from './Present';
 import { Report, usePrint } from './Report';
 import Settings from './Settings';
 import Sheet from './Sheet';
+import Statements from './Statements';
 import { I, Notice } from './ui';
 import Upload from './Upload';
 import { LIVE, useUploads, useVerify } from './uploads';
@@ -101,6 +102,8 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const stuck = data.files.filter((x) => x.status !== 'uploading' && !liveIds.has(x.id));
   const review = items.filter((i) => i.review || i.amount === null || !i.spent_on || dups.has(i.id)).length + stuck.length;
   const setAccount = (p: Partial<Account>) => setData((d) => d && { ...d, account: { ...d.account, ...p } });
+  const setStatements = (statements: Statement[]) => setData((d) => d && { ...d, statements });
+  const fresh = data.statements.filter((s) => s.active && s.status !== 'sent' && !s.acked).length;
   const retry = (l: PendingFile[]) => { resume(l); go('upload'); };
   const title = { home: 'الملخص', upload: 'رفع الفواتير', list: 'الفواتير', settings: 'الإعدادات' }[tab];
 
@@ -118,7 +121,9 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {tab === 'home' && live === 0 && (check.state ? <Notice tone="info" action={check.state.done ? <button className="link" onClick={check.hide}>تم</button> : undefined}>{check.state.done ? `طابقنا ${check.state.total} ملف: ${check.state.ok} مطابقة${check.state.bad ? `، و${check.state.bad} تحتاج مراجعة` : ''}${check.state.total - check.state.ok - check.state.bad > 0 ? `، و${check.state.total - check.state.ok - check.state.bad} ما فيها نص ولا رمز نطابق معه` : ''}.` : `نطابق المبالغ مع الملفات الأصلية ${check.state.pct}%`}</Notice>
         : check.todo > 0 && <Notice tone="info" action={<button className="link" onClick={check.start}>طابقها</button>}>{receiptsWord(check.todo)} نقدر نتأكد من مبالغها من الملف الأصلي.</Notice>)}
 
-      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined} />
+      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
+        extra={{ name: 'الكشوف', badge: fresh ? String(fresh) : undefined, open: () => { if (fresh) api<{ list: Statement[] }>('statements', 'POST', { action: 'ack' }).then((r) => setStatements(r.list)).catch(() => {}); },
+          el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
       {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
       {tab === 'list' && <List items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
@@ -129,7 +134,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
 
       <nav className="tabs">
         {TABS.map(([t, label, icon]) => {
-          const Icon = I[icon], n = t === 'upload' ? (live ? `${up.pct}%` : '') : t === 'list' && review ? String(review) : '';
+          const Icon = I[icon], n = t === 'upload' ? (live ? `${up.pct}%` : '') : t === 'list' && review ? String(review) : t === 'home' && fresh ? String(fresh) : '';
           return <button key={t} className={t === 'upload' ? 'up' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}><Icon /><span>{label}</span>{n && <b><bdi>{n}</bdi></b>}</button>;
         })}
       </nav>

@@ -19,7 +19,7 @@ export async function makeDb(setupCode = 'dev-setup-code') {
     create function vault.create_secret(s text, n text, d text) returns uuid language sql as $$ insert into vault.secrets(secret) values (s) returning id $$;
     create function vault.update_secret(i uuid, s text) returns void language sql as $$ update vault.secrets set secret = s where id = i $$;
   `);
-  for (const f of ['001_receipts.sql', '002_key_in_vercel.sql', '003_executive.sql']) await db.exec(readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8'));
+  for (const f of ['001_receipts.sql', '002_key_in_vercel.sql', '003_executive.sql', '004_statements.sql']) await db.exec(readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8'));
   await db.query('update receipts.account set setup_hash = $1 where id = 1', [createHash('sha256').update(setupCode).digest('hex')]);
   return db;
 }
@@ -49,7 +49,11 @@ export async function start(port = 54321, setupCode) {
       if (url.pathname.startsWith('/rest/v1/rpc/')) {
         return send(200, await rpc(db, url.pathname.split('/').pop(), body.length ? JSON.parse(body) : {}));
       }
-      const allowed = async () => (await db.query('select receipts.ok($1) as ok', [req.headers['x-rcpt-token'] ?? ''])).rows[0].ok;
+      const allowed = async (path) => {
+        if ((await db.query('select receipts.ok($1) as ok', [req.headers['x-rcpt-token'] ?? ''])).rows[0].ok) return true;
+        if (!path || !req.headers['x-rcpt-stmt']) return false;
+        return db.transaction(async (t) => { await t.query("select set_config('request.headers', $1, true)", [JSON.stringify({ 'x-rcpt-stmt': req.headers['x-rcpt-stmt'] })]); return (await t.query('select public.rcpt_stmt_can($1) as ok', [path])).rows[0].ok; });
+      };
       const S = '/storage/v1/object';
       if (url.pathname.startsWith(`${S}/upload/sign/receipts/`)) {
         const path = url.pathname.slice(`${S}/upload/sign/receipts/`.length);
@@ -66,7 +70,7 @@ export async function start(port = 54321, setupCode) {
       if (url.pathname.startsWith(`${S}/sign/receipts/`)) {
         const path = url.pathname.slice(`${S}/sign/receipts/`.length);
         if (req.method === 'POST') {
-          if (!(await allowed()) || !objects.has(path)) return send(400, { error: 'rls' });
+          if (!(await allowed(path)) || !objects.has(path)) return send(400, { error: 'rls' });
           return send(200, { signedURL: `/object/sign/receipts/${path}?token=x` });
         }
         const o = objects.get(path);

@@ -53,8 +53,8 @@ export async function signUpload(path: string) {
   const r = await storage(`/object/upload/sign/${BUCKET}/${path}`, { method: 'POST', headers: json, body: '{}' });
   return `${URL_}/storage/v1${(await r.json()).url}`;
 }
-export async function signView(path: string) {
-  const r = await storage(`/object/sign/${BUCKET}/${path}`, { method: 'POST', headers: json, body: '{"expiresIn":600}' });
+export async function signView(path: string, share?: string) {
+  const r = await storage(`/object/sign/${BUCKET}/${path}`, { method: 'POST', headers: { ...json, ...(share ? { 'x-rcpt-stmt': share } : {}) }, body: '{"expiresIn":600}' });
   return `${URL_}/storage/v1${(await r.json()).signedURL}`;
 }
 export async function download(path: string) {
