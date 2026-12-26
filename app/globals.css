@@ -131,8 +131,9 @@ input[type=date] { text-align: right; } input::placeholder { color: #7d87ab; }
 .thumb { flex: none; width: 52px; height: 52px; border-radius: 8px; background: #fff; display: grid; place-items: center; overflow: hidden; color: var(--soft); } .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .sticky { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); }
 .sticky .btn { min-height: 56px; font-size: 18px; }
-.printing header { display: flex; justify-content: space-between; font-size: 18px; } .printing header span { font-weight: 800; }
-progress { width: 100%; height: 10px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: #d3ddff; margin: 10px 0; } progress::-webkit-progress-bar { background: #d3ddff; } progress::-webkit-progress-value { background: var(--blue); transition: width .4s; } progress::-moz-progress-bar { background: var(--blue); }
+.percent { display: flex; align-items: center; gap: 16px; } .percent b { font-size: clamp(56px, 18vw, 76px); font-weight: 800; line-height: 1; letter-spacing: -.03em; min-width: 2.1ch; } .percent p { color: var(--soft); line-height: 1.5; } .percent strong { display: block; color: var(--ink); font-size: 18px; }
+.counts { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; border-bottom: 2px dashed var(--line); padding: 4px 0 12px; margin-bottom: 8px; } .counts dt { font-size: 13px; color: var(--soft); } .counts dd { font-weight: 800; font-size: 18px; }
+progress { width: 100%; height: 14px; appearance: none; border: 0; border-radius: 7px; overflow: hidden; background: #d3ddff; margin: 14px 0 10px; } progress::-webkit-progress-bar { background: #d3ddff; } progress::-webkit-progress-value { background: var(--blue); transition: width .4s; } progress::-moz-progress-bar { background: var(--blue); }
 .printing .lines { max-height: 46vh; overflow-y: auto; margin-bottom: 10px; }
 .printing .lines li { animation: print .35s ease-out; overflow: hidden; } .printing .soft { color: var(--soft); } .printing .flag { color: #7a4b00; } .printing .soft > *, .printing .flag small { font-weight: 400; color: inherit; }
 @keyframes print { from { max-height: 0; } to { max-height: 60px; } }

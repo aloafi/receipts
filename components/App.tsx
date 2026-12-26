@@ -84,7 +84,7 @@ export default function App() {
 
       {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} f={f} set={setF} onItem={setSheet} onList={() => go('list')} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
-      {tab === 'upload' && <Upload jobs={up.jobs} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
+      {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
       {tab === 'list' && <List items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
         onManual={(x) => setSheet({ file_id: x.id, title: x.note })} onRetry={retry} onFileGone={(id) => setData({ ...data, files: data.files.filter((x) => x.id !== id) })} />}
       {tab === 'settings' && <Settings a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
@@ -92,8 +92,8 @@ export default function App() {
 
       <nav className="tabs">
         {TABS.map(([t, label, icon]) => {
-          const Icon = I[icon], n = t === 'upload' ? live : t === 'list' ? review : 0;
-          return <button key={t} className={t === 'upload' ? 'up' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}><Icon /><span>{label}</span>{n > 0 && <b><bdi>{n}</bdi></b>}</button>;
+          const Icon = I[icon], n = t === 'upload' ? (live ? `${up.pct}%` : '') : t === 'list' && review ? String(review) : '';
+          return <button key={t} className={t === 'upload' ? 'up' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}><Icon /><span>{label}</span>{n && <b><bdi>{n}</bdi></b>}</button>;
         })}
       </nav>
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clean, detect, fromHijri, validDate } from '../lib/ai';
 import { averages, duplicates, previous, range, sum, trend, type Counted } from '../lib/stats';
+import { leftText, progress, type Job } from '../components/uploads';
 import type { Item } from '../lib/types';
 
 const T = '2026-12-26';
@@ -73,4 +74,17 @@ test('المكررات', () => {
   assert.equal(duplicates([it({ spent_time: '08:00' }), it({ spent_time: '17:00' })]).size, 0);
   assert.equal(duplicates([it({}), it({ dup_ok: true })]).size, 0);
   assert.equal(duplicates([it({}), it({ amount: 11 })]).size, 0);
+});
+
+test('نسبة الإنجاز', () => {
+  const mk = (n: number, step: Job['step']) => Array.from({ length: n }, () => ({ step }) as Job);
+  const p = progress([...mk(50, 'ok'), ...mk(2, 'dup'), ...mk(1, 'fail'), ...mk(40, 'wait'), ...mk(3, 'read'), ...mk(24, 'queue')], { at: 0, base: 0 }, 53_000);
+  assert.deepEqual([p.total, p.done, p.left, p.sent, p.pct, p.secs], [120, 53, 67, 96, 44, 67]);
+  assert.equal(progress([...mk(299, 'ok'), ...mk(1, 'read')], { at: 0, base: 0 }).pct, 99);
+  assert.equal(progress(mk(3, 'ok'), { at: 0, base: 0 }).pct, 100);
+  const h = progress([...mk(5, 'ok'), ...mk(1, 'fail'), ...mk(4, 'hold')], { at: 0, base: 0 });
+  assert.deepEqual([h.pct, h.left, h.written, h.failed], [60, 4, 5, 1]);
+  assert.equal(progress([], { at: 0, base: 0 }).pct, 0);
+  assert.equal(progress([...mk(2, 'ok'), ...mk(9, 'wait')], { at: 0, base: 0 }, 9000).secs, null);
+  assert.deepEqual([10, 55, 119, 400, 1200].map(leftText), ['باقي أقل من دقيقة', 'باقي تقريباً دقيقة', 'باقي تقريباً دقيقتين', 'باقي تقريباً 7 دقايق', 'باقي تقريباً 20 دقيقة']);
 });

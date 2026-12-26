@@ -2,11 +2,11 @@ import os, re, sys, json, time
 from playwright.sync_api import sync_playwright, expect
 from PIL import Image, ImageDraw
 B='http://localhost:3100'; OUT=sys.argv[1]; F=OUT+'/files'; os.makedirs(F,exist_ok=True)
-for i in range(58):
+for i in range(118):
     im=Image.new('RGB',(900 if i%3 else 3000,1400 if i%3 else 4000),(255-i,250,250)); ImageDraw.Draw(im).text((50,50),f'receipt {i}',fill=0); im.save(f'{F}/r{i}.jpg')
 Image.open(f'{F}/r1.jpg').save(f'{F}/p1.pdf'); Image.open(f'{F}/r2.jpg').save(f'{F}/p2.pdf')
 open(f'{F}/x.txt','w').write('no')
-files=[f'{F}/r{i}.jpg' for i in range(58)]+[f'{F}/p1.pdf',f'{F}/p2.pdf',f'{F}/x.txt']
+files=[f'{F}/r{i}.jpg' for i in range(118)]+[f'{F}/p1.pdf',f'{F}/p2.pdf',f'{F}/x.txt']
 errs=[]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
@@ -19,7 +19,7 @@ with sync_playwright() as p:
     g.get_by_role('button',name='ابدأ').click(); expect(g.get_by_text('هنا يطلع ملخص الصرف')).to_be_visible(); shot('02-empty')
     # upload before key: must hold
     g.locator('.tabs .up').click(); shot('03-upload'); g.get_by_test_id('files').set_input_files(files[:1]); g.get_by_role('button',name='ارفع فاتورة واحدة').click()
-    expect(g.get_by_role('button',name='حط مفتاح الذكاء الاصطناعي')).to_be_visible(timeout=15000); shot('04-hold')
+    expect(g.get_by_role('button',name='حط مفتاح الذكاء الاصطناعي')).to_be_visible(timeout=15000); expect(g.locator('.percent')).to_contain_text('0%'); shot('04-hold')
     g.get_by_role('button',name='حط مفتاح الذكاء الاصطناعي').click()
     expect(g.locator('.steps')).to_be_visible(); shot('05-nokey')
     g.get_by_role('button',name='تأكد إنه وصل').click(); expect(g.get_by_text('ما وصل المفتاح للحين')).to_be_visible()
@@ -29,8 +29,15 @@ with sync_playwright() as p:
     g.locator('.settings input[aria-label="اسم الشركة"]').fill('شركة التجربة'); g.locator('.inline button').click(); expect(g.get_by_text('انحفظ',exact=True)).to_be_visible()
     g.locator('.tabs .up').click(); g.get_by_test_id('files').set_input_files(files); expect(g.get_by_text('1 من الملفات مو صور')).to_be_visible()
     g.wait_for_timeout(1500); g.locator('.picks input').nth(3).fill('مشوار مطار الرياض'); shot('06-picks')
-    t=time.time(); g.get_by_role('button',name='ارفع 60 فاتورة').click(); g.wait_for_timeout(2600); shot('07-progress')
-    expect(g.get_by_text('خلصنا',exact=True)).to_be_visible(timeout=90000); print('60 files in',round(time.time()-t,1)); shot('08-done')
+    t=time.time(); g.get_by_role('button',name='ارفع 120 فاتورة').click(); seen=[]
+    for k in range(400):
+        v=g.locator('.percent b').inner_text() if g.locator('.percent').count() else ''
+        if v and (not seen or seen[-1]!=v): seen.append(v)
+        if v.strip('%\u2068\u2069').isdigit() and int(v.strip('%\u2068\u2069'))>=40 and not os.path.exists(OUT+'/07.ok'): shot('07-progress'); open(OUT+'/07.ok','w').close(); print('title',g.title(),'| nav',g.locator('.tabs .up b').inner_text())
+        if v=='100%': break
+        g.wait_for_timeout(60)
+    nums=[int(x[:-1]) for x in seen]; print('percent steps',len(nums),nums[:4],nums[-3:]); assert nums==sorted(nums) and nums[-1]==100
+    expect(g.get_by_text('خلصنا',exact=True)).to_be_visible(timeout=90000); print('120 files in',round(time.time()-t,1)); shot('08-done')
     print(g.locator('.printing .lines').inner_text()[:300].replace('\n',' '))
     g.locator('.tabs button').nth(0).click(); g.wait_for_timeout(300); shot('09-home'); shot('10-home-full',full_page=True)
     g.get_by_role('button',name='الكل',exact=True).click(); g.wait_for_timeout(200); shot('11-all-full',full_page=True)

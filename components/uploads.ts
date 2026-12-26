@@ -11,6 +11,24 @@ export type Job = {
 };
 export const LIVE = ['queue', 'send', 'wait', 'read'];
 
+/** النسبة = الملفات اللي انقرت وانكتبت فعلاً من الكل. ما توصل 100 إلا إذا خلصت كلها */
+export function progress(jobs: Job[], run: { at: number; base: number }, now = Date.now()) {
+  const n = (...s: Job['step'][]) => jobs.filter((j) => s.includes(j.step)).length;
+  // اللي ينتظر (مفتاح أو رصيد) يبقى محسوب من الباقي، وما نقول خلصنا وهو ما انقرأ
+  const total = jobs.length, left = total - n('ok', 'dup', 'fail'), done = total - left;
+  const sent = jobs.filter((j) => j.step !== 'queue' && j.step !== 'send').length;
+  const fresh = done - run.base;
+  // نقدّر الوقت من سرعة هذي الدفعة نفسها، وبعد ما يخلص عدد يكفي للتقدير
+  const secs = left && fresh >= 4 ? ((now - run.at) / 1000 / fresh) * left : null;
+  return { total, left, done, sent, written: n('ok', 'dup'), failed: n('fail'), pct: total ? Math.floor((done / total) * 100) : 0, secs };
+}
+
+export function leftText(s: number) {
+  if (s < 50) return 'باقي أقل من دقيقة';
+  const m = Math.ceil(s / 60);
+  return `باقي تقريباً ${m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m <= 10 ? `${m} دقايق` : `${m} دقيقة`}`;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SEND = 4, READ = 3;
 
@@ -22,6 +40,8 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
   const cb = useRef({ ai, onItems, onLogout, onSettled });
   cb.current = { ai, onItems, onLogout, onSettled };
   const pump = useRef(() => {});
+  const run = useRef({ at: 0, base: 0 });
+  const mark = () => { run.current = { at: Date.now(), base: jobs.current.filter((j) => ['ok', 'dup', 'fail'].includes(j.step)).length }; };
 
   const put = useCallback((j: Job, p: Partial<Job>) => {
     Object.assign(j, p);
@@ -88,6 +108,7 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
   const add = useCallback((l: { file: File; note: string }[]) => {
     const t = Date.now();
     jobs.current = [...jobs.current.filter((j) => LIVE.includes(j.step)), ...l.map((x, i): Job => ({ key: `${t}-${i}`, name: x.file.name, file: x.file, note: x.note, step: 'queue', tries: 0 }))];
+    mark();
     bump((n) => n + 1);
     pump.current();
   }, []);
@@ -99,6 +120,7 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
     if (!l.length) return;
     const ids = new Set(l.map((f) => f.id));
     jobs.current = [...jobs.current.filter((j) => !ids.has(j.id ?? '')), ...l.map((f): Job => ({ key: f.id, id: f.id, name: f.name, note: f.note, step: 'wait', tries: 0 }))];
+    mark();
     bump((n) => n + 1);
     pump.current();
   }, []);
@@ -106,11 +128,25 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
   const retry = useCallback(() => {
     for (const j of jobs.current) if (j.step === 'hold' || (j.step === 'fail' && (j.file || j.id))) Object.assign(j, { step: j.id ? 'wait' : 'queue', tries: 0, msg: undefined });
     jobs.current = [...jobs.current];
+    mark();
     bump((n) => n + 1);
     pump.current();
   }, []);
 
   const clear = useCallback(() => { jobs.current = jobs.current.filter((j) => LIVE.includes(j.step)); bump((n) => n + 1); }, []);
+
+  const live = jobs.current.some((j) => LIVE.includes(j.step));
+  const pct = progress(jobs.current, run.current).pct;
+  useEffect(() => {
+    if (!live) return;
+    // الجوال يبقى صاحي لين تخلص، والنسبة تظهر في عنوان التبويب
+    let lock: WakeLockSentinel | null = null, off = false;
+    const hold = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (off) l.release(); else lock = l; }).catch(() => {}); };
+    hold();
+    document.addEventListener('visibilitychange', hold);
+    return () => { off = true; lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', hold); document.title = 'الفواتير'; };
+  }, [live]);
+  useEffect(() => { if (live) document.title = `${pct}% الفواتير`; }, [live, pct]);
 
   const sending = jobs.current.some((j) => j.step === 'queue' || j.step === 'send');
   useEffect(() => {
@@ -120,5 +156,5 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
     return () => removeEventListener('beforeunload', h);
   }, [sending]);
 
-  return { jobs: jobs.current, add, resume, retry, clear, sending, paused: busy.current.until > Date.now() };
+  return { jobs: jobs.current, run: run.current, pct, add, resume, retry, clear, sending, paused: busy.current.until > Date.now() };
 }

@@ -3,13 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { accepted, mimeOf, thumb } from '@/lib/image';
 import { receiptsWord, round } from '@/lib/stats';
 import { I } from './ui';
-import { LIVE, type Job } from './uploads';
+import { leftText, LIVE, progress, type Job } from './uploads';
 
 type Pick = { id: number; file: File; note: string; thumb: string | null };
 let seq = 0;
 
-export default function Upload({ jobs, sending, ai, start, retry, clear, go, manual, reviewCount }: {
-  jobs: Job[]; sending: boolean; ai: boolean; start: (l: { file: File; note: string }[]) => void; retry: () => void; clear: () => void;
+export default function Upload({ jobs, run, sending, ai, start, retry, clear, go, manual, reviewCount }: {
+  jobs: Job[]; run: { at: number; base: number }; sending: boolean; ai: boolean; start: (l: { file: File; note: string }[]) => void; retry: () => void; clear: () => void;
   go: (t: 'home' | 'list' | 'settings') => void; manual: () => void; reviewCount: number;
 }) {
   const [picks, setPicks] = useState<Pick[]>([]);
@@ -49,7 +49,7 @@ export default function Upload({ jobs, sending, ai, start, retry, clear, go, man
       <input ref={files} type="file" multiple accept="image/*,application/pdf,.heic,.heif" hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} data-testid="files" />
       <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
 
-      {jobs.length > 0 && !picks.length && <Progress {...{ jobs, sending, ai, retry, clear, go, reviewCount }} />}
+      {jobs.length > 0 && !picks.length && <Progress {...{ jobs, run, sending, ai, retry, clear, go, reviewCount }} />}
 
       <div className={`drop${over ? ' over' : ''}${picks.length ? ' small' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
@@ -85,10 +85,10 @@ export default function Upload({ jobs, sending, ai, start, retry, clear, go, man
 
 const STEP: Record<Job['step'], string> = { queue: 'بالدور', send: 'ينرفع', wait: 'بالدور', read: 'نقرأها', ok: '', dup: 'مكررة', fail: 'ما ضبطت', hold: 'تنتظر' };
 
-function Progress({ jobs, sending, ai, retry, clear, go, reviewCount }: { jobs: Job[]; sending: boolean; ai: boolean; retry: () => void; clear: () => void; go: (t: 'home' | 'list' | 'settings') => void; reviewCount: number }) {
+function Progress({ jobs, run, sending, ai, retry, clear, go, reviewCount }: { jobs: Job[]; run: { at: number; base: number }; sending: boolean; ai: boolean; retry: () => void; clear: () => void; go: (t: 'home' | 'list' | 'settings') => void; reviewCount: number }) {
   const n = (s: Job['step']) => jobs.filter((j) => j.step === s).length;
   const live = jobs.some((j) => LIVE.includes(j.step));
-  const done = jobs.length - jobs.filter((j) => LIVE.includes(j.step)).length;
+  const p = progress(jobs, run);
   const items = jobs.flatMap((j) => j.items ?? []);
   const total = items.reduce((a, i) => a + (i.amount ?? 0), 0);
   // الجديد يطلع فوق مثل ورقة تنطبع
@@ -97,8 +97,14 @@ function Progress({ jobs, sending, ai, retry, clear, go, reviewCount }: { jobs: 
   const waiting = n('queue') + n('wait');
   return (
     <section className="paper printing" aria-live="polite">
-      <header><strong>{live ? `خلصنا ${done} من ${jobs.length}` : 'خلصنا'}</strong><span>{round(total)} ريال</span></header>
-      <progress max={jobs.length} value={done} aria-label="التقدم" />
+      <div className="percent"><b><bdi>{p.pct}%</bdi></b><p><strong>{live ? `خلص ${p.done} من ${p.total}` : p.left ? `وقفنا عند ${p.done} من ${p.total}` : 'خلصنا'}</strong>{live ? (p.secs === null ? 'نحسب الوقت الباقي...' : leftText(p.secs)) : p.failed ? `${receiptsWord(p.failed)} ما انقرت` : p.left ? 'محفوظة وتنتظر القراءة' : receiptsWord(p.total)}</p></div>
+      <progress max={p.total} value={p.done} aria-label="التقدم" />
+      <dl className="counts">
+        <div><dt>انرفع</dt><dd><bdi>{p.sent}</bdi></dd></div>
+        <div><dt>انقرأ وانكتب</dt><dd><bdi>{p.written}</bdi></dd></div>
+        <div><dt>باقي</dt><dd><bdi>{p.left}</bdi></dd></div>
+        <div><dt>المجموع بالريال</dt><dd><bdi>{round(total)}</bdi></dd></div>
+      </dl>
       {live && <p className="hint">{sending ? 'خل الصفحة مفتوحة لين يخلص الرفع.' : 'وصلت كلها. تقدر تقفل الصفحة، ونكمل القراءة أول ما ترجع.'}</p>}
       <ul className="lines">
         {show.map((j) => (j.items?.length ? j.items.map((i) => (
