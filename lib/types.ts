@@ -14,6 +14,9 @@ export type Item = {
   by_ai?: boolean;
   review: string | null;
   dup_ok?: boolean;
+  vat?: number | null;
+  verified?: 'qr' | 'text' | null;
+  checked_at?: string | null;
   created_at?: string;
 };
 
@@ -26,7 +29,7 @@ export type PendingFile = {
   error: string | null;
 };
 
-export type Account = { company: string; share: string | null; provider: string | null; model: string | null; ai: boolean };
+export type Account = { company: string; share: string | null; provider: string | null; model: string | null; ai: boolean; budget: number | null };
 export type All = { items: Item[]; files: PendingFile[]; account: Account };
 
 export const CATEGORIES = [

@@ -1,18 +1,21 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
-import { duplicates, range, receiptsWord } from '@/lib/stats';
+import { duplicates, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
 import type { Account, All, Item, PendingFile } from '@/lib/types';
-import Dashboard, { type Filter } from './Dashboard';
+import { analyze, type Filter } from '@/lib/view';
+import Ask from './Ask';
+import Dashboard, { firstFilter } from './Dashboard';
+import Export from './Export';
 import Gate from './Gate';
 import List from './List';
-import { firstFilter } from './Manager';
+import { Report, usePrint } from './Report';
 import Settings from './Settings';
 import Sheet from './Sheet';
 import { I, Notice } from './ui';
 import Upload from './Upload';
-import { LIVE, useUploads } from './uploads';
+import { LIVE, useUploads, useVerify } from './uploads';
 
 type Tab = 'home' | 'upload' | 'list' | 'settings';
 const TABS: [Tab, string, keyof typeof I][] = [['home', 'الملخص', 'chart'], ['upload', 'رفع', 'up'], ['list', 'الفواتير', 'list'], ['settings', 'الإعدادات', 'gear']];
@@ -25,6 +28,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [f, setF] = useState<Filter | null>(null);
   const [sheet, setSheet] = useState<Partial<Item> | null>(null);
+  const [out, setOut] = useState(false);
+  const p = usePrint();
 
   const go = useCallback((t: Tab) => { setTab(t); history.replaceState(null, '', t === 'home' ? '/' : `#${t}`); scrollTo(0, 0); }, []);
 
@@ -39,6 +44,7 @@ export default function App() {
   const addItems = useCallback((l: Item[]) => setData((d) => d && { ...d, items: [...l, ...d.items.filter((x) => !l.some((y) => y.id === x.id))] }), []);
   const up = useUploads(data?.account.ai ?? false, addItems, () => setState('gate'), load);
   const { resume } = up;
+  const check = useVerify(data?.items ?? [], addItems);
 
   const boot = useCallback(async () => {
     const d = await load();
@@ -55,6 +61,8 @@ export default function App() {
 
   const dups = useMemo(() => duplicates(data?.items ?? []), [data?.items]);
   const vendors = useMemo(() => [...new Set((data?.items ?? []).map((i) => i.vendor).filter(Boolean))], [data?.items]);
+
+  const view = useMemo(() => (data && f && (out || p.on) ? analyze(data.items, f, today, data.account.budget) : null), [data, f, today, out, p.on]);
 
   if (state === 'load') return <main className="gate"><p className="none">لحظة...</p></main>;
   if (state === 'down') return <main className="gate"><div className="paper gate-paper"><h1>ما وصلنا للقاعدة</h1><p>تأكد من الاتصال وجرّب مرة ثانية.</p><button className="btn main wide" onClick={boot}>جرّب مرة ثانية</button></div></main>;
@@ -73,19 +81,20 @@ export default function App() {
     <main className="page">
       <header className="top">
         <h1>{title}</h1>
-        {tab === 'home' && items.length > 0 && <div className="tools">
-          <button className="btn quiet" onClick={() => window.print()}><I.print /><span>PDF</span></button>
-          <button className="btn quiet" onClick={async () => (await import('@/lib/excel')).exportExcel(items, range(f.preset, today, f.custom), today)}><I.sheet /><span>Excel</span></button>
-        </div>}
+        {tab === 'home' && items.length > 0 && <button className="btn quiet" onClick={() => setOut(true)}><I.share />تصدير</button>}
       </header>
 
       {tab !== 'settings' && !account.ai && <Notice tone="info" action={<button className="link" onClick={() => go('settings')}>حط المفتاح</button>}>الذكاء الاصطناعي ينتظر مفتاحك عشان يقرأ الفواتير عنك.</Notice>}
       {tab === 'home' && review > 0 && live === 0 && <Notice tone="warn" action={<button className="link" onClick={() => go('list')}>راجعها</button>}>{receiptsWord(review)} تحتاج نظرة منك.</Notice>}
 
-      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} f={f} set={setF} onItem={setSheet} onList={() => go('list')} />
+      {tab === 'home' && live === 0 && (check.state ? <Notice tone="info" action={check.state.done ? <button className="link" onClick={check.hide}>تم</button> : undefined}>{check.state.done ? `طابقنا ${check.state.total} ملف: ${check.state.ok} مطابقة${check.state.bad ? `، و${check.state.bad} تحتاج مراجعة` : ''}${check.state.total - check.state.ok - check.state.bad > 0 ? `، و${check.state.total - check.state.ok - check.state.bad} ما فيها نص ولا رمز نطابق معه` : ''}.` : `نطابق المبالغ مع الملفات الأصلية ${check.state.pct}%`}</Notice>
+        : check.todo > 0 && <Notice tone="info" action={<button className="link" onClick={check.start}>طابقها</button>}>{receiptsWord(check.todo)} نقدر نتأكد من مبالغها من الملف الأصلي.</Notice>)}
+
+      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
       {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
       {tab === 'list' && <List items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
+        onItems={addItems} onGone={(ids) => setData((d) => d && { ...d, items: d.items.filter((x) => !ids.has(x.id)) })}
         onManual={(x) => setSheet({ file_id: x.id, title: x.note })} onRetry={retry} onFileGone={(id) => setData({ ...data, files: data.files.filter((x) => x.id !== id) })} />}
       {tab === 'settings' && <Settings a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
         onLogout={async () => { await api('auth', 'POST', { action: 'logout' }).catch(() => {}); setData(null); setF(null); go('home'); setState('gate'); }} />}
@@ -96,6 +105,9 @@ export default function App() {
           return <button key={t} className={t === 'upload' ? 'up' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}><Icon /><span>{label}</span>{n && <b><bdi>{n}</bdi></b>}</button>;
         })}
       </nav>
+
+      {out && view && <Export v={view} items={items} company={account.company} today={today} link={account.share ? `${location.origin}/m/${account.share}` : null} print={p.print} files onClose={() => setOut(false)} />}
+      {p.on && view && <Report v={view} company={account.company} today={today} />}
 
       {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} onClose={() => setSheet(null)}
         onSaved={(i) => { setData((d) => d && { ...d, items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}

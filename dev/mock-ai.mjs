@@ -1,10 +1,5 @@
 // ذكاء اصطناعي وهمي للتجربة: يتأكد من شكل الطلب لكل مزوّد ويرد مثل ردّه الحقيقي
 import { createServer } from 'node:http';
-const POOL = [
-  ['فاتورة أوبر', 'أوبر', 'مواصلات', 18, 64], ['فاتورة أوبر', 'أوبر', 'مواصلات', 22, 90], ['فاتورة أوبر', 'أوبر', 'مواصلات', 15, 48], ['فاتورة كريم', 'كريم', 'مواصلات', 20, 70],
-  ['فاتورة جرير', 'مكتبة جرير', 'مشتريات ومكتب', 60, 540], ['فاتورة هنقرستيشن', 'هنقرستيشن', 'أكل وضيافة', 35, 180], ['سحب نقدي', 'مصرف الراجحي', 'سحب نقدي', 200, 900],
-  ['فاتورة الدريس', 'الدريس', 'وقود', 60, 160], ['فاتورة STC', 'STC', 'اتصالات وإنترنت', 230, 345],
-];
 let n = 0, reads = 0;
 createServer(async (req, res) => {
   const ch = []; for await (const c of req) ch.push(c);
@@ -20,12 +15,17 @@ createServer(async (req, res) => {
     reads++;
     if (reads === 7 || reads === 8) return send(429, { error: { details: [{ '@type': 'RetryInfo', retryDelay: '2s' }] } });
     await new Promise((r) => setTimeout(r, 150));
-    const i = n++, p = POOL[(i * 7 + (i >> 3)) % POOL.length], day = new Date(Date.now() - ((i * i * 3 + i * 5) % 150) * 864e5).toISOString().slice(0, 10);
-    const amount = Math.round((p[3] + ((i * 37) % 100) / 100 * (p[4] - p[3])) * 100) / 100;
-    const r = { title: p[0], vendor: p[1], category: p[2], amount, currency: 'SAR', date: day, hijri_date: null, time: null, receipt_no: `N${i}`, unsure: null };
-    if (i === 5) Object.assign(r, { currency: 'USD', title: 'فاتورة فندق', vendor: 'هيلتون', category: 'سكن وفنادق' });
-    if (i === 9) Object.assign(r, { amount: null, unsure: 'المبلغ غير واضح' });
-    out = i === 12 ? { receipts: [] } : i === 14 ? { receipts: [r, { ...r, amount: 33, receipt_no: 'x' }] } : { receipts: [r] };
+    // ملفات التجربة فيها الجواب الصحيح مكتوب داخلها، فنقدر نقارن آخر الرحلة بأولها
+    const b64 = raw.match(/[A-Za-z0-9+/]{400,}={0,2}/g)?.join('') ?? '', T = Buffer.from(b64, 'base64').toString('latin1').match(/@@(.*?)@@/)?.[1];
+    const i = n++, [vendor, category, amount, date, tag, vat] = JSON.parse(Buffer.from(T, 'hex').toString());
+    const r = { title: category === 'سحب نقدي' ? category : `فاتورة ${vendor}`, vendor, category, amount, currency: 'SAR', date, hijri_date: null, time: null, receipt_no: `N${i}`, unsure: null, vat };
+    if (tag === 'usd') r.currency = 'USD';
+    if (tag === 'blur') Object.assign(r, { amount: null, unsure: 'المبلغ غير واضح' });
+    out = tag === 'none' ? { receipts: [] } : tag === 'two' ? { receipts: [r, { ...r, amount: 33, receipt_no: 'x' }] } : { receipts: [r] };
+  }
+  if (raw.includes('Turn a question about company spending')) {
+    const q = JSON.parse(raw.match(/Question: (\\".*?\\")/)[1].replace(/\\"/g, '"'));
+    out = { metric: q.includes('طقس') ? 'unknown' : q.includes('كم فاتورة') ? 'count' : 'total', from: null, to: null, vendor: q.includes('أوبر') ? 'أوبر' : null, category: null, weekdays: q.includes('نهاية') ? [5, 6] : [], min: q.includes('50') ? 50 : null, max: null, group: q.includes('أي شهر') ? 'month' : 'none' };
   }
   const text = JSON.stringify(out);
   if (u.endsWith(':generateContent')) return b.contents[0].parts.at(-1).text ? send(200, { candidates: [{ content: { parts: [{ text }] } }] }) : send(400, {});

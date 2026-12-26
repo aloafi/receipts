@@ -120,6 +120,7 @@ export function duplicates(items: Item[]): Set<string> {
 }
 
 export const money = (n: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+export const fixed2 = (n: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 export const round = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: n !== 0 && Math.abs(n) < 100 ? 1 : 0 }).format(n);
 export const compact = (n: number) => (Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : round(n));
 export const receiptsWord = (n: number) => (n === 1 ? 'فاتورة واحدة' : n === 2 ? 'فاتورتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} فواتير` : `${n} فاتورة`);

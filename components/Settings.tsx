@@ -10,6 +10,7 @@ const VERCEL = 'https://vercel.com/draloafi-7579s-projects/receipts/settings/env
 
 export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void }) {
   const [name, setName] = useState(a.company);
+  const [budget, setBudget] = useState(a.budget ? String(a.budget) : '');
   const [pw, setPw] = useState({ old: '', password: '' });
   const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
   const [busy, setBusy] = useState('');
@@ -31,19 +32,17 @@ export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: 
 
   return (
     <div className="settings">
-      <section id="ai" className="paper">
-        <h2>مفتاح الذكاء الاصطناعي</h2>
-        {a.ai ? (
-          <div className="state"><I.ok /><p>المفتاح واصل من Vercel<small><bdi>{NAMES[a.provider ?? ''] ?? a.provider}</bdi></small></p><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>{busy === 'ai' ? 'نجرّبه...' : 'جرّب المفتاح'}</button></div>
-        ) : <>
-          <ol className="steps">
-            <li>افتح إعدادات Vercel من الزر تحت.</li>
-            <li>في خانة Key اكتب <bdi>AI_API_KEY</bdi> وفي Value الصق مفتاحك، ثم Save.</li>
-            <li>اضغط Redeploy عشان يوصل المفتاح للموقع.</li>
-          </ol>
-          <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
-        </>}
-        <Msg k="ai" />
+      <section className="paper">
+        <h2>الميزانية الشهرية</h2>
+        <p>تظهر في الملخص مع الباقي منها، وننبهك إذا الصرف ماشي يتجاوزها.</p>
+        <form className="inline" onSubmit={run('budget', async () => {
+          const n = Number(budget.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,٬\s]/g, '') || 0);
+          if (!Number.isFinite(n) || n < 0) return say('budget', false, 'اكتب المبلغ بالأرقام');
+          await api('settings', 'POST', { action: 'budget', budget: n }); set({ budget: n || null }); say('budget', true, n ? 'انحفظت الميزانية' : 'انشالت الميزانية');
+        })}>
+          <input inputMode="decimal" dir="ltr" value={budget} onChange={(e) => setBudget(e.target.value)} aria-label="الميزانية الشهرية بالريال" placeholder="1500" /><button className="btn quiet" disabled={busy === 'budget'}>حفظ</button>
+        </form>
+        <Msg k="budget" />
       </section>
 
       <section className="paper">
@@ -68,6 +67,21 @@ export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: 
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="اسم الشركة" placeholder="يظهر فوق الملخص" /><button className="btn quiet" disabled={busy === 'name'}>حفظ</button>
         </form>
         <Msg k="name" />
+      </section>
+
+      <section id="ai" className="paper">
+        <h2>مفتاح الذكاء الاصطناعي</h2>
+        {a.ai ? (
+          <div className="state"><I.ok /><p>المفتاح واصل من Vercel<small><bdi>{NAMES[a.provider ?? ''] ?? a.provider}</bdi></small></p><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>{busy === 'ai' ? 'نجرّبه...' : 'جرّب المفتاح'}</button></div>
+        ) : <>
+          <ol className="steps">
+            <li>افتح إعدادات Vercel من الزر تحت.</li>
+            <li>في خانة Key اكتب <bdi>AI_API_KEY</bdi> وفي Value الصق مفتاحك، ثم Save.</li>
+            <li>اضغط Redeploy عشان يوصل المفتاح للموقع.</li>
+          </ol>
+          <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
+        </>}
+        <Msg k="ai" />
       </section>
 
       <section className="paper">

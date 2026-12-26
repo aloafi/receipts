@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: 'الفواتير',
   description: 'ارفع الفواتير ويطلع لك ملخص الصرف',
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: 'الفواتير', statusBarStyle: 'default' },
+  appleWebApp: { capable: false, title: 'الفواتير' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#e6ebf5' };
 

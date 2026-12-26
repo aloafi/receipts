@@ -1,13 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
-import { hex, shrink } from '@/lib/image';
+import { hex, mimeOf, shrink } from '@/lib/image';
+import { evidence, judge, type Evidence } from '@/lib/verify';
 import type { Item, PendingFile } from '@/lib/types';
 
 export type Job = {
   key: string; name: string; file?: File; note: string; id?: string;
   step: 'queue' | 'send' | 'wait' | 'read' | 'ok' | 'dup' | 'fail' | 'hold';
-  msg?: string; items?: Item[]; tries: number;
+  msg?: string; items?: Item[]; tries: number; proof?: Promise<Evidence>;
 };
 export const LIVE = ['queue', 'send', 'wait', 'read'];
 
@@ -32,6 +33,20 @@ export function leftText(s: number) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SEND = 4, READ = 3;
 
+/** يطابق مبلغ كل فاتورة مع دليل من ملفها، ويرجّع الفواتير بعد التحديث.
+ *  اختلاف النص ما ينكتب هنا: يرجع في later، لأن بعض ملفات PDF نصها الداخلي مشوّه وما نبي ننبه غلط */
+export async function checkItems(items: Item[], e: Evidence) {
+  const out: Item[] = [], later: { i: Item; review: string }[] = [];
+  for (const i of items) {
+    const j = judge(i, e, items.length === 1);
+    if (j.review && !e.qr) later.push({ i, review: j.review });
+    else out.push(await api<Item>('items', 'PATCH', { id: i.id, ...j }));
+  }
+  return { out, later };
+}
+let proofs: Promise<unknown> = Promise.resolve();
+const prove = (f: Blob, mime: string) => { const p = proofs.then(() => evidence(f, mime)); proofs = p.catch(() => {}); return p; };
+
 /** طابور الرفع والقراءة. يشتغل بالتوازي، وإذا الذكاء الاصطناعي طلب نهدّي نوقف ونكمل بروحنا */
 export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: () => void, onSettled: () => void) {
   const jobs = useRef<Job[]>([]);
@@ -54,6 +69,7 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
     try {
       const sha = hex(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
       const { blob, mime } = await shrink(f);
+      j.proof ??= prove(f, mimeOf(f));
       const r = await api<{ id?: string; url?: string; error?: string; status?: string }>('files', 'POST', { name: f.name, mime, size: blob.size, sha, note: j.note });
       if (r.error === 'duplicate') {
         if (r.status === 'done') return put(j, { step: 'dup', msg: 'مرفوعة من قبل', file: undefined });
@@ -74,7 +90,12 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
   const read = useCallback(async (j: Job) => {
     try {
       const r = await api<{ items?: Item[]; error?: string; wait?: number; message?: string }>(`files/${j.id}/read`, 'POST');
-      if (r.items) { cb.current.onItems(r.items); return put(j, { step: 'ok', items: r.items }); }
+      if (r.items) {
+        const got = r.items;
+        cb.current.onItems(got);
+        j.proof?.then((e) => checkItems(got, e)).then((r) => { if (r?.out.length) { cb.current.onItems(r.out); put(j, { items: got.map((x) => r.out.find((y) => y.id === x.id) ?? x), proof: undefined }); } }).catch(() => {});
+        return put(j, { step: 'ok', items: got });
+      }
       if (r.error === 'rate') {
         if (j.tries >= 12) return put(j, { step: 'hold', msg: 'الذكاء الاصطناعي مشغول، كمّل بعد شوي' });
         busy.current.until = Math.max(busy.current.until, Date.now() + (r.wait ?? 15) * 1000);
@@ -115,6 +136,7 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
 
   /** يكمل ملفات وصلت للقاعدة وما انقرت (مثلاً انقفل الموقع بالنص) */
   const resume = useCallback((files: PendingFile[]) => {
+    cb.current.ai = true; // ما ننادي الإكمال إلا والمفتاح موجود، وتحديث الشاشة قد يتأخر عنه لحظة
     const live = new Set(jobs.current.filter((j) => LIVE.includes(j.step)).map((j) => j.id));
     const l = files.filter((f) => f.status !== 'uploading' && !live.has(f.id));
     if (!l.length) return;
@@ -157,4 +179,31 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
   }, [sending]);
 
   return { jobs: jobs.current, run: run.current, pct, add, resume, retry, clear, sending, paused: busy.current.until > Date.now() };
+}
+
+/** مطابقة الفواتير القديمة مع ملفاتها المحفوظة. ما تستهلك من رصيد الذكاء الاصطناعي */
+export function useVerify(items: Item[], onItems: (i: Item[]) => void) {
+  const [state, setState] = useState<{ pct: number; ok: number; bad: number; total: number; done: boolean } | null>(null);
+  const todo = items.filter((i) => i.by_ai && i.file_id && i.amount !== null && !i.checked_at && !i.verified);
+  const start = useCallback(async () => {
+    const groups = new Map<string, Item[]>();
+    for (const i of todo) groups.set(i.file_id!, [...(groups.get(i.file_id!) ?? []), i]);
+    const l = [...groups], total = l.length, s = { ok: 0, bad: 0, done: 0, text: 0 }, later: { i: Item; review: string }[] = [];
+    setState({ pct: 0, ok: 0, bad: 0, total, done: false });
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      for (let x; (x = l.shift()); ) {
+        try {
+          const r = await fetch(`/api/files/${x[0]}`);
+          if (r.ok) { const b = await r.blob(), r2 = await checkItems(x[1], await evidence(b, b.type)); onItems(r2.out); later.push(...r2.later); s.text += r2.out.filter((i) => i.verified === 'text').length; if (!r2.later.length && r2.out.every((i) => i.verified)) s.ok++; else if (r2.out.some((i) => i.review)) s.bad++; }
+        } catch { /* نكمل الباقي، وهذي تبقى بدون علامة */ }
+        s.done++;
+        setState({ pct: Math.min(99, Math.floor((s.done / total) * 100)), ok: s.ok, bad: s.bad, total, done: false });
+      }
+    }));
+    // إذا الاختلاف نادر فهو خطأ قراءة يستاهل مراجعة، وإذا كثير فالمشكلة في نص الملفات نفسها
+    const real = later.length <= Math.max(1, (later.length + s.text) * 0.2);
+    for (const x of later) try { onItems([await api<Item>('items', 'PATCH', { id: x.i.id, verified: null, vat: null, review: real ? x.review : null })]); if (real) s.bad++; } catch { /* تبقى بدون علامة */ }
+    setState({ pct: 100, ok: s.ok, bad: s.bad, total, done: true });
+  }, [todo, onItems]);
+  return { todo: todo.length, state, start, hide: () => setState(null) };
 }

@@ -21,7 +21,7 @@ test('كل دالة بيانات ترفض الرمز الخاطئ', async () => 
     rcpt_all: {}, rcpt_file_new: { p_name: 'a', p_mime: 'image/png', p_size: 1, p_sha: 's', p_note: '' }, rcpt_file_get: { p_id: id },
     rcpt_file_set: { p_id: id, p_status: 'pending', p_error: null }, rcpt_file_claim: { p_id: id }, rcpt_file_done: { p_id: id, p_items: [] },
     rcpt_file_delete: { p_id: id }, rcpt_item_save: { p_id: null, p_data: {} }, rcpt_item_delete: { p_id: id }, rcpt_company: { p_name: 'x' },
-    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
+    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_budget: { p_budget: 5 }, rcpt_item_check: { p_id: id, p_verified: 'qr', p_vat: 1, p_review: null }, rcpt_items_bulk: { p_ids: [id], p_title: 'x', p_category: null }, rcpt_items_drop: { p_ids: [id] }, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
   };
   const { rows } = await db.query("select proname from pg_proc where proname like 'rcpt\\_%' and 'p_token' = any(proargnames)");
   assert.deepEqual(rows.map((r) => r.proname).filter((n) => n !== 'rcpt_logout').sort(), Object.keys(calls).sort());
@@ -60,6 +60,26 @@ test('دورة ملف كاملة: تكرار، حجز، حفظ، حذف', async 
   assert.equal(s.spent_on, '2026-12-01');
   assert.equal(await rpc(db, 'rcpt_item_delete', { p_token, p_id: all.items[0].id }), null);
   assert.equal(await rpc(db, 'rcpt_item_delete', { p_token, p_id: all.items[1].id }), f.path);
+});
+
+test('التحقق والميزانية والتعديل الجماعي', async () => {
+  const p_token = T.t;
+  const add = (amount) => rpc(db, 'rcpt_item_save', { p_token, p_id: null, p_data: { title: 'x', vendor: 'أوبر', amount, spent_on: '2026-12-02' } });
+  const a = await add(10), b = await add(20);
+  let r = await rpc(db, 'rcpt_item_check', { p_token, p_id: a.id, p_verified: 'qr', p_vat: 1.3, p_review: null });
+  assert.deepEqual([r.verified, r.vat, r.amount, r.review], ['qr', 1.3, 10, null]);
+  r = await rpc(db, 'rcpt_item_save', { p_token, p_id: a.id, p_data: { note: 'n' } });
+  assert.equal(r.verified, 'qr');
+  r = await rpc(db, 'rcpt_item_save', { p_token, p_id: a.id, p_data: { amount: 11 } });
+  assert.equal(r.verified, null);
+  r = await rpc(db, 'rcpt_item_check', { p_token, p_id: b.id, p_verified: null, p_vat: null, p_review: 'يختلف' });
+  assert.deepEqual([r.amount, r.review], [20, 'يختلف']);
+  const l = await rpc(db, 'rcpt_items_bulk', { p_token, p_ids: [a.id, b.id], p_title: 'مشاوير', p_category: null });
+  assert.ok(l.length === 2 && l.every((x) => x.title === 'مشاوير' && x.category === 'أخرى'));
+  await rpc(db, 'rcpt_budget', { p_token, p_budget: 1500 });
+  assert.equal((await rpc(db, 'rcpt_all', { p_token })).account.budget, 1500);
+  assert.deepEqual(await rpc(db, 'rcpt_items_drop', { p_token, p_ids: [a.id, b.id] }), []);
+  assert.equal((await rpc(db, 'rcpt_all', { p_token })).items.length, 0);
 });
 
 test('رابط المدير يشتغل وينقفل', async () => {

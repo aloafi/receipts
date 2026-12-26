@@ -1,69 +1,82 @@
-import os, re, sys, json, time
+import json, os, re, shutil, sys, time, zipfile
 from playwright.sync_api import sync_playwright, expect
-from PIL import Image, ImageDraw
-B='http://localhost:3100'; OUT=sys.argv[1]; F=OUT+'/files'; os.makedirs(F,exist_ok=True)
-for i in range(118):
-    im=Image.new('RGB',(900 if i%3 else 3000,1400 if i%3 else 4000),(255-i,250,250)); ImageDraw.Draw(im).text((50,50),f'receipt {i}',fill=0); im.save(f'{F}/r{i}.jpg')
-Image.open(f'{F}/r1.jpg').save(f'{F}/p1.pdf'); Image.open(f'{F}/r2.jpg').save(f'{F}/p2.pdf')
-open(f'{F}/x.txt','w').write('no')
-files=[f'{F}/r{i}.jpg' for i in range(118)]+[f'{F}/p1.pdf',f'{F}/p2.pdf',f'{F}/x.txt']
-errs=[]
+sys.path.insert(0, os.path.dirname(__file__)); import fixtures
+OUT = sys.argv[1]; shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
+files, truth = fixtures.make(OUT + '/files'); uber, imgs = files[:110], files[110:]
+errs = []; A = 'http://localhost:3100'; B = 'http://localhost:3101'
+digits = lambda s: re.sub(r'[^\d.%]', '', s)
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
-    c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True,locale='ar-SA',timezone_id='Asia/Riyadh')
-    g=c.new_page(); g.on('pageerror',lambda e:errs.append(str(e))); g.on('console',lambda m:errs.append(m.text) if m.type=='error' and '401' not in m.text else None)
-    shot=lambda n,**k:g.screenshot(path=f'{OUT}/{n}.png',**k)
-    g.goto(B); expect(g.get_by_text('افتح الموقع من رابط التفعيل')).to_be_visible()
-    g.goto('about:blank'); g.goto(B+'/#setup=dev-setup-code'); 
-    g.locator('input[type=password]').nth(0).fill('test-pass-1'); g.locator('input[type=password]').nth(1).fill('test-pass-1'); shot('01-setup')
-    g.get_by_role('button',name='ابدأ').click(); expect(g.get_by_text('هنا يطلع ملخص الصرف')).to_be_visible(); shot('02-empty')
-    # upload before key: must hold
-    g.locator('.tabs .up').click(); shot('03-upload'); g.get_by_test_id('files').set_input_files(files[:1]); g.get_by_role('button',name='ارفع فاتورة واحدة').click()
-    expect(g.get_by_role('button',name='حط مفتاح الذكاء الاصطناعي')).to_be_visible(timeout=15000); expect(g.locator('.percent')).to_contain_text('0%'); shot('04-hold')
-    g.get_by_role('button',name='حط مفتاح الذكاء الاصطناعي').click()
-    expect(g.locator('.steps')).to_be_visible(); shot('05-nokey')
-    g.get_by_role('button',name='تأكد إنه وصل').click(); expect(g.get_by_text('ما وصل المفتاح للحين')).to_be_visible()
-    for port,name in [(3102,'رفض المفتاح'),(3103,'شغّال'),(3104,'شغّال'),(3101,'شغّال')]:
-        B=f'http://localhost:{port}'; g.goto(B+'/#settings'); g.get_by_role('button',name='جرّب المفتاح').click(); expect(g.locator('#ai .hint')).to_contain_text(name)
-    shot('05-settings',full_page=True)
-    g.locator('.settings input[aria-label="اسم الشركة"]').fill('شركة التجربة'); g.locator('.inline button').click(); expect(g.get_by_text('انحفظ',exact=True)).to_be_visible()
-    g.locator('.tabs .up').click(); g.get_by_test_id('files').set_input_files(files); expect(g.get_by_text('1 من الملفات مو صور')).to_be_visible()
-    g.wait_for_timeout(1500); g.locator('.picks input').nth(3).fill('مشوار مطار الرياض'); shot('06-picks')
-    t=time.time(); g.get_by_role('button',name='ارفع 120 فاتورة').click(); seen=[]
-    for k in range(400):
-        v=g.locator('.percent b').inner_text() if g.locator('.percent').count() else ''
-        if v and (not seen or seen[-1]!=v): seen.append(v)
-        if v.strip('%\u2068\u2069').isdigit() and int(v.strip('%\u2068\u2069'))>=40 and not os.path.exists(OUT+'/07.ok'): shot('07-progress'); open(OUT+'/07.ok','w').close(); print('title',g.title(),'| nav',g.locator('.tabs .up b').inner_text())
-        if v=='100%': break
-        g.wait_for_timeout(60)
-    nums=[int(x[:-1]) for x in seen]; print('percent steps',len(nums),nums[:4],nums[-3:]); assert nums==sorted(nums) and nums[-1]==100
-    expect(g.get_by_text('خلصنا',exact=True)).to_be_visible(timeout=90000); print('120 files in',round(time.time()-t,1)); shot('08-done')
-    print(g.locator('.printing .lines').inner_text()[:300].replace('\n',' '))
-    g.locator('.tabs button').nth(0).click(); g.wait_for_timeout(300); shot('09-home'); shot('10-home-full',full_page=True)
-    g.get_by_role('button',name='الكل',exact=True).click(); g.wait_for_timeout(200); shot('11-all-full',full_page=True)
-    d=g.evaluate("fetch('/api/data').then(r=>r.json())"); its=d['items']; print('items',len(its),'files',[ (f['status'],f['error']) for f in d['files']])
-    tot=round(sum(i['amount'] or 0 for i in its if i['spent_on']),2); print('db total',tot,'ui',g.locator('.total b').inner_text()); assert format(round(tot),',') in g.locator('.total b').inner_text()
-    assert sum(i['title']=='مشوار مطار الرياض' for i in its)==1; assert 'Mock' not in json.dumps(d)
-    ov=g.evaluate("document.documentElement.scrollWidth-innerWidth"); print('overflow',ov)
-    g.locator('.tabs button').nth(2).click(); g.wait_for_timeout(300); shot('12-list')
-    g.locator('.review .row').first.click(); g.wait_for_timeout(700); shot('13-sheet')
-    g.locator('.sheet input[inputmode=decimal]').fill('٧٥٫٥'); g.get_by_role('button',name='حفظ',exact=True).click(); expect(g.locator('.sheet')).to_have_count(0)
-    n=g.evaluate("fetch('/api/data').then(r=>r.json())"); assert any(i['amount']==75.5 for i in n['items'])
-    # delete
-    g.locator('.month .row').first.click(); g.get_by_role('button',name='حذف',exact=True).click(); g.get_by_role('button',name='تأكيد الحذف').click(); expect(g.locator('.sheet')).to_have_count(0)
-    n2=g.evaluate("fetch('/api/data').then(r=>r.json())"); assert len(n2['items'])==len(n['items'])-1
-    # duplicates on re-upload, reload keeps session
-    g.reload(); expect(g.locator('h1')).to_be_visible(); g.locator('.tabs .up').click(); g.get_by_test_id('files').set_input_files(files[20:23]); g.get_by_role('button',name='ارفع 3 فواتير').click()
-    expect(g.get_by_text('خلصنا',exact=True)).to_be_visible(timeout=30000); print('re-upload:',g.locator('.printing .lines').inner_text().replace('\n',' '))
-    # manager
-    g.locator('.tabs button').nth(3).click(); g.get_by_role('button',name='سوّ رابط').click(); link=g.locator('.copy').input_value()
-    c2=b.new_context(viewport={'width':1360,'height':900},locale='ar-SA',timezone_id='Asia/Riyadh'); m=c2.new_page(); m.on('pageerror',lambda e:errs.append('mgr '+str(e))); m.goto(link); m.wait_for_timeout(500); m.get_by_role('button',name='الكل',exact=True).click(); m.wait_for_timeout(200); m.screenshot(path=f'{OUT}/14-manager.png',full_page=True)
-    r=c2.request.get(B+'/api/data'); assert r.status==401; fid=[i['file_id'] for i in n2['items'] if i.get('file_id')][0]; assert c2.request.get(f'{B}/api/files/{fid}').status==401; assert c.request.get(f'{B}/api/files/{fid}').status==200
-    m.pdf(path=f'{OUT}/report.pdf',prefer_css_page_size=True)
-    # desktop owner
-    g.set_viewport_size({'width':1360,'height':900}); g.locator('.tabs button').nth(0).click(); g.get_by_role('button',name='هذه السنة').click(); g.wait_for_timeout(300); shot('15-desktop')
-    with g.expect_download() as dl: g.get_by_role('button',name='Excel').click()
-    dl.value.save_as(OUT+'/x.xlsx'); print(dl.value.suggested_filename)
-    g.set_viewport_size({'width':390,'height':844}); g.locator('.tabs button').nth(3).click(); g.get_by_role('button',name='أوقف الرابط').click(); expect(g.get_by_role('button',name='سوّ رابط')).to_be_visible(); m.reload(); expect(m.get_by_text('الرابط غير فعّال')).to_be_visible()
-    g.get_by_role('button',name='تسجيل خروج').click(); expect(g.get_by_role('button',name='دخول')).to_be_visible(); g.locator('input[type=password]').fill('nope-nope'); g.get_by_role('button',name='دخول').click(); expect(g.get_by_text('كلمة المرور غلط')).to_be_visible(); g.locator('input[type=password]').fill('test-pass-1'); g.get_by_role('button',name='دخول').click(); expect(g.locator('.total')).to_be_visible()
-    print('errors',errs)
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, locale='ar-SA', timezone_id='Asia/Riyadh')
+    c.grant_permissions(['clipboard-read', 'clipboard-write'])
+    g = c.new_page(); g.on('pageerror', lambda e: errs.append(str(e))); g.on('console', lambda m: errs.append(m.text) if m.type in ('error',) and '401' not in m.text else None)
+    shot = lambda n, pg=None, **k: (pg or g).screenshot(path=f'{OUT}/{n}.png', **k)
+    data = lambda: g.evaluate("fetch('/api/data').then(r=>r.json())")
+    def full(n):  # الشريط السفلي ثابت، نخفيه للصورة الكاملة فقط
+        g.add_style_tag(content='.tabs{visibility:hidden}'); shot(n, full_page=True); g.evaluate("[...document.querySelectorAll('style')].at(-1).remove()")
+    def nav(n): g.locator('.tabs button').nth(n).click(); g.wait_for_timeout(250)
+    ok = lambda w, x='': print('ok ', w, x)
+    g.goto(A + '/#setup=dev-setup-code'); g.locator('input[type=password]').nth(0).fill('test-pass-1'); g.locator('input[type=password]').nth(1).fill('test-pass-1'); g.get_by_role('button', name='ابدأ').click()
+    expect(g.get_by_text('هنا يطلع ملخص الصرف')).to_be_visible()
+    # بدون مفتاح: تنحفظ وتنتظر، وبعد المفتاح تنقرأ لحالها ثم نطابقها
+    nav(1); g.get_by_test_id('files').set_input_files(uber[:10]); g.get_by_role('button', name='ارفع 10 فواتير').click(); expect(g.get_by_role('button', name='حط مفتاح')).to_be_visible(timeout=30000); expect(g.locator('.percent')).to_contain_text('0%')
+    g.goto(B); nav(1); expect(g.get_by_text('خلصنا', exact=True)).to_be_visible(timeout=30000); nav(0)
+    g.get_by_role('button', name='طابقها').click(); expect(g.get_by_text('طابقنا 10 ملف')).to_be_visible(timeout=60000); ok('مطابقة القديم', g.locator('.notice.info').inner_text().replace('\n', ' '))
+    v = {round(i['amount'], 2): i['verified'] for i in data()['items']}; assert v[round(truth[8][0], 2)] is None and v[round(truth[9][0], 2)] is None, v; assert v[round(truth[0][0], 2)] == 'qr' and v[round(truth[1][0], 2)] == 'text'
+    g.locator('.notice.info button').click()
+    # الباقي دفعة وحدة
+    nav(1); g.get_by_test_id('files').set_input_files(uber); g.get_by_role('button', name=re.compile('ارفع 110')).click(); t = time.time(); seen = []
+    while time.time() - t < 120:
+        x = digits(g.locator('.percent b').inner_text()) if g.locator('.percent').count() else ''
+        if x and (not seen or seen[-1] != x): seen.append(x)
+        if x == '100%': break
+        g.wait_for_timeout(70)
+    n = [int(x[:-1]) for x in seen]; assert n == sorted(n) and n[-1] == 100; ok('النسبة', f'{len(n)} خطوة في {time.time()-t:.0f} ثانية')
+    for _ in range(100):
+        d = data()['items']
+        if sum(1 for i in d if i['checked_at']) == 110: break
+        g.wait_for_timeout(500)
+    st = {k: sum(1 for i in d if i['verified'] == k) for k in ('qr', 'text', None)}; ok('المطابقة', st); assert st == {'qr': 54, 'text': 54, None: 2}, st
+    assert sorted((round(i['amount'], 2), i['spent_on']) for i in d) == sorted((round(a, 2), s) for a, s in truth); ok('كل المبالغ والتواريخ مثل الملفات')
+    nav(0); shot('01-uber'); full('02-uber-full'); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(800); full('03-uber-all')
+    assert digits(g.locator('.total').inner_text()) == str(round(sum(a for a, _ in truth))); ok('المجموع', g.locator('.total').inner_text())
+    # طول كل عمود لازم يطابق رقمه، في كل الرسوم
+    def bars(q, val):
+        for h, x in g.evaluate("([q,v])=>{const l=[...document.querySelectorAll(q)].map(b=>[b.querySelector('i').getBoundingClientRect().height,parseFloat((v==='aria'?b.getAttribute('aria-label').split(': ')[1].split(' ')[0]:b.querySelector('b').textContent).replace(/[^0-9.]/g,''))]),m=l.reduce((a,b)=>b[1]>a[1]?b:a);return l.map(b=>[b[0]/m[0],b[1]/m[1]])}", [q, val]): assert x >= 0 and abs(h - x) < .03, (q, h, x)
+    bars('.hero-bars button', 'b'); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(700); bars('.chart.wide .col', 'aria'); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(700); ok('أطوال الأعمدة تطابق الأرقام')
+    # تراجع الخلاصة
+    if g.locator('.brief .link').count(): g.locator('.brief .link').first.click(); g.wait_for_timeout(300); shot('04-peek'); g.keyboard.press('Escape')
+    # الميزانية
+    nav(3); g.locator('input[aria-label^="الميزانية"]').fill('٩٠٠'); g.locator('.inline button').first.click(); expect(g.get_by_text('انحفظت الميزانية')).to_be_visible(); g.locator('input[aria-label="اسم الشركة"]').fill('شركة التجربة'); g.locator('.inline button').nth(1).click(); g.wait_for_timeout(400); shot('05-settings')
+    nav(0); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(800); expect(g.locator('.budget')).to_be_visible(); shot('06-budget')
+    box = g.locator('.pace-plot').bounding_box(); g.mouse.move(box['x'] + box['width'] * .6, box['y'] + 60); ok('قراءة المسار', g.locator('.pace figcaption').inner_text().replace('\n', ' ')); g.mouse.move(5, 5)
+    # اسأل
+    g.get_by_role('button', name='أي شهر كان الأعلى؟').click(); expect(g.locator('.reply')).to_be_visible(timeout=15000); g.locator('.ask').scroll_into_view_if_needed(); shot('07-ask')
+    g.locator('.ask input').fill('كم فاتورة فوق 50 ريال؟'); g.locator('.ask form button').click(); expect(g.locator('.big')).to_be_visible(); want = sum(1 for a, _ in truth if a >= 50); assert str(want) in g.locator('.reply .from').inner_text() or want <= 2; ok('سؤال العدد', g.locator('.big').inner_text())
+    g.locator('.ask input').fill('كيف الطقس'); g.locator('.ask form button').click(); expect(g.get_by_text('ما نقدر نجاوبه')).to_be_visible()
+    # منوعات
+    nav(1); g.get_by_test_id('files').set_input_files(imgs); g.get_by_role('button', name=re.compile('ارفع 12')).click(); expect(g.get_by_text('خلصنا', exact=True)).to_be_visible(timeout=60000); g.wait_for_timeout(2500); shot('08-progress')
+    nav(0); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(800); full('09-mixed-all'); assert g.evaluate('document.documentElement.scrollWidth-innerWidth') == 0
+    for w in (320, 360, 768, 1024): g.set_viewport_size({'width': w, 'height': 800}); g.wait_for_timeout(150); o = g.evaluate('document.documentElement.scrollWidth-innerWidth'); assert o <= 0, (w, o)
+    ok('بدون تمدد جانبي على كل المقاسات'); g.set_viewport_size({'width': 390, 'height': 844})
+    # تصدير
+    g.get_by_role('button', name='تصدير').click(); g.wait_for_timeout(300); shot('10-export')
+    with g.expect_download() as dl: g.get_by_role('button', name=re.compile('ملف Excel')).click()
+    dl.value.save_as(OUT + '/x.xlsx')
+    with g.expect_download(timeout=90000) as dl: g.get_by_role('button', name=re.compile('أصول الفواتير')).click()
+    dl.value.save_as(OUT + '/x.zip'); z = zipfile.ZipFile(OUT + '/x.zip'); assert z.testzip() is None; ok('ZIP', (len(z.namelist()), z.namelist()[1:3]))
+    g.get_by_role('button', name=re.compile('ملخص نصي')).click(); txt = g.locator('.msg').input_value(); print(txt); shot('11-text'); g.keyboard.press('Escape')
+    # القائمة: تعديل جماعي
+    nav(2); g.get_by_role('button', name='هذا الشهر', exact=True).click(); shot('12-list'); g.get_by_role('button', name='تحديد').click(); g.get_by_role('button', name='حدد الكل').first.click(); g.wait_for_timeout(200); shot('13-select'); g.locator('.bulk').get_by_role('button', name='الاسم').click(); g.get_by_placeholder('مثال: مشاوير العملاء').fill('مشاوير العملاء'); g.locator('.stack button').click(); expect(g.locator('.bulk')).to_have_count(0)
+    k = sum(1 for i in data()['items'] if i['title'] == 'مشاوير العملاء'); ok('تعديل جماعي', k); assert k > 5
+    before = len(data()['items']); g.get_by_role('button', name='تحديد').click(); g.locator('.month [role=checkbox]').nth(0).click(); g.locator('.month [role=checkbox]').nth(1).click(); g.locator('.bulk').get_by_role('button', name='حذف').click(); g.get_by_role('button', name='احذف فاتورتين').click(); expect(g.locator('.bulk')).to_have_count(0); assert len(data()['items']) == before - 2; ok('حذف جماعي')
+    g.locator('.month .row').first.click(); expect(g.locator('.shot img')).to_be_visible(timeout=15000); g.wait_for_timeout(300); shot('14-sheet'); g.locator('.sheet input[inputmode=decimal]').first.fill('٧٥٫٥'); g.get_by_role('button', name='حفظ', exact=True).click(); expect(g.locator('.sheet')).to_have_count(0); i = [i for i in data()['items'] if i['amount'] == 75.5]; assert i and i[0]['verified'] is None; ok('تعديل المبلغ يلغي المطابقة')
+    # المدير
+    nav(3); g.get_by_role('button', name='سوّ رابط').click(); link = g.locator('.copy').input_value()
+    c2 = b.new_context(viewport={'width': 1360, 'height': 900}, locale='ar-SA', timezone_id='Asia/Riyadh'); m = c2.new_page(); m.on('pageerror', lambda e: errs.append('mgr ' + str(e))); m.goto(link); m.wait_for_timeout(700); shot('15-manager', m); shot('16-manager-full', m, full_page=True)
+    m.get_by_role('button', name='الكل', exact=True).click(); m.wait_for_timeout(800); shot('17-manager-all', m, full_page=True); assert m.locator('.ask').count() == 0
+    assert c2.request.get(B + '/api/data').status == 401 and c2.request.post(B + '/api/ask', data={'q': 'x'}).status == 401 and c2.request.post(B + '/api/items/bulk', data={'ids': []}).status == 401
+    m.evaluate("dispatchEvent(new Event('beforeprint'))"); m.wait_for_timeout(300); m.pdf(path=OUT + '/report.pdf', prefer_css_page_size=True, print_background=True); ok('التقرير')
+    for port, name in [(3102, 'رفض المفتاح'), (3103, 'شغّال'), (3104, 'شغّال')]: g.goto(f'http://localhost:{port}/#settings'); g.get_by_role('button', name='جرّب المفتاح').click(); expect(g.locator('#ai .hint')).to_contain_text(name)
+    for port in (3103, 3104): g.goto(f'http://localhost:{port}/'); g.locator('.ask input').fill('كم صرفنا على أوبر'); g.locator('.ask form button').click(); expect(g.locator('.big')).to_be_visible(timeout=15000)
+    ok('Claude و OpenAI يفهمون السؤال'); print('errors', errs); assert not errs

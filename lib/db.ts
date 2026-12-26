@@ -61,8 +61,8 @@ export async function download(path: string) {
   const r = await storage(`/object/authenticated/${BUCKET}/${path}`, { method: 'GET' });
   return Buffer.from(await r.arrayBuffer());
 }
-export async function remove(path: string) {
-  await storage(`/object/${BUCKET}`, { method: 'DELETE', headers: json, body: JSON.stringify({ prefixes: [path] }) });
+export async function remove(path: string | string[]) {
+  await storage(`/object/${BUCKET}`, { method: 'DELETE', headers: json, body: JSON.stringify({ prefixes: [path].flat() }) });
 }
 
 /** يغلّف المسارات: يحوّل الأخطاء لردود مفهومة */

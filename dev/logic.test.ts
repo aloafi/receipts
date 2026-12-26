@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { clean, detect, fromHijri, validDate } from '../lib/ai';
 import { averages, duplicates, previous, range, sum, trend, type Counted } from '../lib/stats';
 import { leftText, progress, type Job } from '../components/uploads';
+import { judge, numbersIn, parseZatca } from '../lib/verify';
 import type { Item } from '../lib/types';
 
 const T = '2026-12-26';
@@ -87,4 +88,21 @@ test('نسبة الإنجاز', () => {
   assert.equal(progress([], { at: 0, base: 0 }).pct, 0);
   assert.equal(progress([...mk(2, 'ok'), ...mk(9, 'wait')], { at: 0, base: 0 }, 9000).secs, null);
   assert.deepEqual([10, 55, 119, 400, 1200].map(leftText), ['باقي أقل من دقيقة', 'باقي تقريباً دقيقة', 'باقي تقريباً دقيقتين', 'باقي تقريباً 7 دقايق', 'باقي تقريباً 20 دقيقة']);
+});
+
+test('رمز الفاتورة الضريبية', () => {
+  const tlv = (l: [number, string][]) => Buffer.concat(l.map(([t, v]) => { const b = Buffer.from(v); return Buffer.concat([Buffer.from([t, b.length]), b]); })).toString('base64');
+  const q = parseZatca(tlv([[1, 'أوبر السعودية'], [2, '300000000000003'], [3, '2026-12-01T10:00:00Z'], [4, '34.50'], [5, '4.50']]))!;
+  assert.deepEqual([q.seller, q.total, q.vat], ['أوبر السعودية', 34.5, 4.5]);
+  for (const bad of ['https://uber.com', '', 'AAAA', tlv([[1, 'x'], [4, 'abc'], [5, '1']]), tlv([[1, 'x'], [4, '5'], [5, '9']])]) assert.equal(parseZatca(bad), null);
+});
+test('المطابقة ما تغيّر المبلغ، تأكده أو تطلب مراجعة', () => {
+  const i = it({ amount: 34.5 }), qr = { seller: 'x', total: 34.5, vat: 4.5, at: '' }, none = new Set<number>();
+  assert.deepEqual(judge(i, { qr, numbers: none }, true), { verified: 'qr', vat: 4.5, review: null });
+  assert.match(judge(i, { qr: { ...qr, total: 43.5 }, numbers: none }, true).review!, /43.5/);
+  assert.equal(judge(i, { qr: null, numbers: numbersIn('المجموع ٣٤٫٥٠ ر.س ضريبة 4.50') }, true).verified, 'text');
+  assert.equal(judge(i, { qr: null, numbers: numbersIn('Total SAR 1,234.50 VAT 5.00 no 99') }, true).verified, null);
+  assert.match(judge(i, { qr: null, numbers: numbersIn('Total SAR 1,234.50 VAT 5.00 no 99') }, true).review!, /مو موجود/);
+  assert.deepEqual(judge(i, { qr: null, numbers: none }, true), { verified: null, vat: null, review: null });
+  assert.ok(numbersIn('1,234.50').has(1234.5) && numbersIn('29,41').has(29.41));
 });

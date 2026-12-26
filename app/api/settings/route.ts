@@ -6,6 +6,10 @@ export const maxDuration = 60;
 export const POST = route(async (req: Request) => {
   const b = await req.json();
   if (b.action === 'company') return my('rcpt_company', { p_name: String(b.name ?? '').trim() });
+  if (b.action === 'budget') {
+    const n = Number(b.budget);
+    return my('rcpt_budget', { p_budget: Number.isFinite(n) && n > 0 && n < 1e9 ? n : null });
+  }
   if (b.action === 'share') return { share: await my('rcpt_share', { p_on: Boolean(b.on) }) };
   if (b.action === 'ai_test') {
     await my('rcpt_file_get', { p_id: '00000000-0000-0000-0000-000000000000' }); // يتأكد من الجلسة قبل أي نداء خارجي

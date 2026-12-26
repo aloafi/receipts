@@ -104,32 +104,41 @@ export async function pickModel(p: Provider, key: string): Promise<string> {
   throw last;
 }
 
-const FIELDS = {
-  title: { type: 'string' }, vendor: { type: 'string' }, category: { type: 'string', enum: [...CATEGORIES] },
-  amount: { type: ['number', 'null'] }, currency: { type: 'string' }, date: { type: ['string', 'null'] }, hijri_date: { type: ['string', 'null'] },
+type Field = { type: string | string[]; enum?: readonly string[]; items?: { type: string } };
+const FIELDS: Record<string, Field> = {
+  title: { type: 'string' }, vendor: { type: 'string' }, category: { type: 'string', enum: CATEGORIES },
+  amount: { type: ['number', 'null'] }, vat: { type: ['number', 'null'] }, currency: { type: 'string' }, date: { type: ['string', 'null'] }, hijri_date: { type: ['string', 'null'] },
   time: { type: ['string', 'null'] }, receipt_no: { type: ['string', 'null'] }, unsure: { type: ['string', 'null'] },
 };
-const SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['receipts'],
-  properties: { receipts: { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(FIELDS), properties: FIELDS } } },
+const ASK: Record<string, Field> = {
+  metric: { type: 'string', enum: ['total', 'count', 'average', 'max', 'min', 'vat', 'unknown'] },
+  from: { type: ['string', 'null'] }, to: { type: ['string', 'null'] }, vendor: { type: ['string', 'null'] }, category: { type: ['string', 'null'] },
+  weekdays: { type: 'array', items: { type: 'integer' } }, min: { type: ['number', 'null'] }, max: { type: ['number', 'null'] },
+  group: { type: 'string', enum: ['none', 'day', 'week', 'month', 'vendor', 'category', 'weekday'] },
 };
-const GEMINI_SCHEMA = {
-  type: 'OBJECT', required: ['receipts'],
-  properties: { receipts: { type: 'ARRAY', items: { type: 'OBJECT', required: Object.keys(FIELDS), properties: Object.fromEntries(
-    Object.entries(FIELDS).map(([k, v]) => [k, Array.isArray(v.type)
-      ? { type: v.type[0].toUpperCase(), nullable: true }
-      : { type: 'STRING', ...('enum' in v ? { enum: v.enum } : {}) }])) } } },
+const object = (f: Record<string, Field>) => ({ type: 'object', additionalProperties: false, required: Object.keys(f), properties: f });
+const forGemini = (f: Record<string, Field>) => ({
+  type: 'OBJECT', required: Object.keys(f),
+  properties: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, Array.isArray(v.type) ? { type: v.type[0].toUpperCase(), nullable: true }
+    : { type: v.type.toUpperCase(), ...(v.enum ? { enum: v.enum } : {}), ...(v.items ? { items: { type: v.items.type.toUpperCase() } } : {}) }])),
+});
+type Shape = { name: string; json: object; gemini: object };
+const RECEIPTS: Shape = {
+  name: 'receipts',
+  json: { type: 'object', additionalProperties: false, required: ['receipts'], properties: { receipts: { type: 'array', items: object(FIELDS) } } },
+  gemini: { type: 'OBJECT', required: ['receipts'], properties: { receipts: { type: 'ARRAY', items: forGemini(FIELDS) } } },
 };
+const QUESTION: Shape = { name: 'question', json: object(ASK), gemini: forGemini(ASK) };
 
 type Doc = { mime: string; data: string; name: string } | null;
 
-async function ask(p: Provider, model: string, key: string, prompt: string, doc: Doc): Promise<unknown> {
+async function ask(p: Provider, model: string, key: string, prompt: string, doc: Doc, shape = RECEIPTS): Promise<unknown> {
   const h = auth(p, key), pdf = doc?.mime === 'application/pdf', uri = doc && `data:${doc.mime};base64,${doc.data}`;
   let out = '';
   if (p === 'gemini') {
     const d = await call(`${base(HOST[p])}/models/${model}:generateContent`, h, {
       contents: [{ role: 'user', parts: [...(doc ? [{ inlineData: { mimeType: doc.mime, data: doc.data } }] : []), { text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', responseSchema: GEMINI_SCHEMA },
+      generationConfig: { responseMimeType: 'application/json', responseSchema: shape.gemini },
     });
     out = (d.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text ?? '').join('');
   } else if (p === 'openai') {
@@ -139,14 +148,14 @@ async function ask(p: Provider, model: string, key: string, prompt: string, doc:
         ...(doc ? [pdf ? { type: 'input_file', filename: 'receipt.pdf', file_data: uri } : { type: 'input_image', image_url: uri, detail: 'high' }] : []),
         { type: 'input_text', text: prompt },
       ] }],
-      text: { format: { type: 'json_schema', name: 'receipts', strict: true, schema: SCHEMA } },
+      text: { format: { type: 'json_schema', name: shape.name, strict: true, schema: shape.json } },
     });
     out = (d.output ?? []).flatMap((o: { content?: { text?: string }[] }) => o.content ?? []).map((c: { text?: string }) => c.text ?? '').join('');
   } else if (p === 'anthropic') {
     const d = await call(`${base(HOST[p])}/messages`, h, {
       model, max_tokens: 8000,
-      tools: [{ name: 'save_receipts', description: 'Save the extracted receipts', input_schema: SCHEMA }],
-      tool_choice: { type: 'tool', name: 'save_receipts' },
+      tools: [{ name: `save_${shape.name}`, description: 'Save the structured result', input_schema: shape.json }],
+      tool_choice: { type: 'tool', name: `save_${shape.name}` },
       messages: [{ role: 'user', content: [
         ...(doc ? [{ type: pdf ? 'document' : 'image', source: { type: 'base64', media_type: doc.mime, data: doc.data } }] : []),
         { type: 'text', text: prompt },
@@ -158,7 +167,7 @@ async function ask(p: Provider, model: string, key: string, prompt: string, doc:
       model, max_tokens: 8000,
       messages: [{ role: 'user', content: [
         ...(doc ? [pdf ? { type: 'file', file: { filename: 'receipt.pdf', file_data: uri } } : { type: 'image_url', image_url: { url: uri } }] : []),
-        { type: 'text', text: `${prompt}\n\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}` },
+        { type: 'text', text: `${prompt}\n\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(shape.json)}` },
       ] }],
     });
     out = d.choices?.[0]?.message?.content ?? '';
@@ -180,6 +189,7 @@ Fields:
 - vendor: the brand, in its common Arabic name (Uber is "أوبر", Careem is "كريم"), without legal suffixes or branch names. For a withdrawal, the bank name. Reuse one of these names if it is the same vendor: ${JSON.stringify(vendors)}
 - category: the closest one of: ${CATEGORIES.join('، ')}.
 - amount: the final paid amount as a number with a dot for decimals. Negative for a refund. null if you cannot read it.
+- vat: the VAT (ضريبة القيمة المضافة) amount included in this payment as printed, or null when it is not printed. Never calculate it.
 - currency: ISO code. SAR when the receipt shows ر.س, ريال, SR or SAR. If no currency appears, use SAR.
 - date: the payment or trip date as YYYY-MM-DD in the Gregorian calendar. Numeric dates here are day first (05/03/2026 is 5 March 2026). If the year is missing, use the most recent such date that is not after today, ${today}. null if there is no Gregorian date.
 - hijri_date: YYYY-MM-DD only when the document shows a Hijri date and no Gregorian one, otherwise null.
@@ -191,7 +201,7 @@ Do not guess an amount or a date you cannot read.${note ? `\n\nThe person who up
 
 export type Read = {
   title: string; vendor: string; category: string; amount: number | null; orig_amount: number | null; orig_currency: string | null;
-  spent_on: string | null; spent_time: string | null; receipt_no: string | null; review: string | null;
+  spent_on: string | null; spent_time: string | null; receipt_no: string | null; review: string | null; vat: number | null;
 };
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -221,9 +231,10 @@ export function fromHijri(v: unknown): string | null {
 export function clean(raw: unknown, note: string, today: string): Read[] {
   const list = (raw as { receipts?: unknown[] })?.receipts;
   if (!Array.isArray(list)) throw new AiError('other', 0, 'bad shape');
+  const num = (v: unknown) => typeof v === 'number' ? v : Number(digits(str(v)).replace(/[,٬\s]/g, '').replace('٫', '.') || NaN);
   return list.slice(0, 200).map((x) => {
     const r = (x ?? {}) as Record<string, unknown>;
-    const n = typeof r.amount === 'number' ? r.amount : Number(digits(str(r.amount)).replace(/[,٬\s]/g, '').replace('٫', '.') || NaN);
+    const n = num(r.amount), v = num(r.vat);
     let amount: number | null = Number.isFinite(n) && n !== 0 && Math.abs(n) < 1e9 ? Math.round(n * 100) / 100 : null;
     const cur = str(r.currency).toUpperCase() || 'SAR';
     const greg = validDate(r.date), spent_on = greg ?? fromHijri(r.hijri_date) ?? fromHijri(r.date);
@@ -246,10 +257,40 @@ export function clean(raw: unknown, note: string, today: string): Read[] {
       vendor, category: (CATEGORIES as readonly string[]).includes(str(r.category)) ? str(r.category) : 'أخرى',
       amount, orig_amount, orig_currency, spent_on, spent_time: time, receipt_no: str(r.receipt_no) || null,
       review: why.join('، ') || null,
+      vat: amount !== null && Number.isFinite(v) && v > 0 && v < amount ? Math.round(v * 100) / 100 : null,
     };
   });
 }
 
 export async function readReceipt(o: { provider: Provider; model: string; key: string; note: string; vendors: string[]; today: string; doc: NonNullable<Doc> }) {
   return clean(await ask(o.provider, o.model, o.key, prompt(o.today, o.note, o.vendors), o.doc), o.note, o.today);
+}
+
+const askPrompt = (o: { today: string; weekday: string; vendors: string[]; first: string; last: string }, q: string) => `Turn a question about company spending into one filter. You never answer the question and never see the amounts; code computes the answer from your filter.
+
+Today is ${o.weekday} ${o.today}. The receipts run from ${o.first} to ${o.last}. The week starts on Sunday.
+Vendors: ${JSON.stringify(o.vendors)}
+Categories: ${JSON.stringify(CATEGORIES)}
+
+- metric: total spending, count of receipts, average per receipt, max, min, or vat. Use "unknown" when the question is not about these receipts.
+- from / to: inclusive YYYY-MM-DD, or null when no period is mentioned. "هذا الشهر" is the first of this month to today. "الشهر الماضي" is the whole previous month. A month name without a year is its most recent occurrence.
+- vendor / category: exactly one value from the lists above, or null. If the question names a vendor that is not in the list, use metric "unknown".
+- weekdays: 0 Sunday to 6 Saturday, empty when none. "نهاية الأسبوع" is [5,6]. "أيام الدوام" is [0,1,2,3,4].
+- min / max: limits on one receipt's amount in SAR, inclusive, or null.
+- group: how to split the answer when the question asks for a split, a comparison between periods or "أي شهر / أي يوم", otherwise "none".
+
+Question: ${JSON.stringify(q)}`;
+
+export async function understand(o: { provider: Provider; model: string; key: string; q: string; today: string; weekday: string; vendors: string[]; first: string; last: string }) {
+  const r = (await ask(o.provider, o.model, o.key, askPrompt(o, o.q), null, QUESTION) ?? {}) as Record<string, unknown>;
+  const pick = <T extends string>(v: unknown, l: readonly T[], d: T) => (l as readonly string[]).includes(str(v)) ? (str(v) as T) : d;
+  const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null;
+  let from = validDate(r.from), to = validDate(r.to);
+  if (from && to && from > to) [from, to] = [to, from];
+  return {
+    metric: pick(r.metric, ['total', 'count', 'average', 'max', 'min', 'vat', 'unknown'] as const, 'unknown'), from, to,
+    vendor: o.vendors.includes(str(r.vendor)) ? str(r.vendor) : null, category: (CATEGORIES as readonly string[]).includes(str(r.category)) ? str(r.category) : null,
+    weekdays: Array.isArray(r.weekdays) ? [...new Set(r.weekdays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [],
+    min: n(r.min), max: n(r.max), group: pick(r.group, ['none', 'day', 'week', 'month', 'vendor', 'category', 'weekday'] as const, 'none'),
+  };
 }
