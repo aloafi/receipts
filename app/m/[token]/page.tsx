@@ -1,0 +1,11 @@
+import Manager from '@/components/Manager';
+import { rpc } from '@/lib/db';
+import type { Item } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
+
+export default async function Page({ params }: { params: Promise<{ token: string }> }) {
+  const d = await rpc<{ company: string; items: Item[] } | null>('rcpt_shared', { p_share: (await params).token }).catch(() => null);
+  if (!d) return <main className="gate"><div className="paper gate-paper"><h1>الرابط غير فعّال</h1><p>اطلب رابط جديد من الشخص اللي أرسله لك.</p></div></main>;
+  return <Manager company={d.company} items={d.items} />;
+}
