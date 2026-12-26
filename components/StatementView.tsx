@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dateText, group, money, MONTHS, notesWord, receiptsWord, round, type Counted } from '@/lib/stats';
 import type { Followup, Item, OpenStatement } from '@/lib/types';
+import { dayOf } from '@/lib/today';
 import { Dialog, I, Riyal, Row } from './ui';
 
 export const monthName = (k: string) => `${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
-export const when = (t: string) => dateText(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(t)));
+export const when = (t: string) => dateText(dayOf(t));
 
 const ERR: Record<string, string> = { name: 'اكتب اسمك', reply: 'اكتب ملاحظتك عشان يعرف وش يعدّل', decided: 'انسجّل الرد على هذا الكشف من قبل. حدّث الصفحة', closed: 'هذا الكشف توقف أو له نسخة أحدث' };
 

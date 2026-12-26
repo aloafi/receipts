@@ -24,6 +24,11 @@ export const POST = route(async (_: Request, { params }: { params: Promise<{ id:
   const provider = detect(key);
   const c = await my<Claim>('rcpt_file_claim', { p_id });
   if (c.error) return { error: c.error };
+  if (/hei[cf]/.test(c.mime) && provider !== 'gemini') {
+    const message = 'صورة بصيغة آيفون (HEIC) وهذا المتصفح ما حوّلها. ارفعها من الآيفون نفسه';
+    await set('failed', message);
+    return { error: 'failed', message };
+  }
   try {
     const doc = { mime: c.mime, name: c.name, data: (await download(c.path)).toString('base64') };
     const run = (model: string) => readReceipt({ provider, model, key, note: c.note, vendors: c.vendors, doc, today: today() });

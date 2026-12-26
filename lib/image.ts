@@ -4,8 +4,16 @@ const EXT: Record<string, string> = { pdf: 'application/pdf', heic: 'image/heic'
 export const mimeOf = (f: File) => EXT[f.name.split('.').pop()?.toLowerCase() ?? ''] ?? f.type;
 export const accepted = (f: File) => Object.values(EXT).includes(mimeOf(f));
 
+/** سفاري يفتح صور الآيفون (HEIC) بالطريقة الثانية فقط */
+export async function decode(f: Blob): Promise<{ src: CanvasImageSource; width: number; height: number; close: () => void }> {
+  try { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }); return { src: b, width: b.width, height: b.height, close: () => b.close() }; } catch {
+    const url = URL.createObjectURL(f), img = new Image();
+    try { img.src = url; await img.decode(); if (!img.naturalWidth) throw new Error('image'); return { src: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) }; } catch (e) { URL.revokeObjectURL(url); throw e; }
+  }
+}
+
 async function draw(f: Blob, scale: (w: number, h: number) => number, q: number): Promise<Blob | null> {
-  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
+  const bmp = await decode(f);
   const s = scale(bmp.width, bmp.height);
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(bmp.width * s));
@@ -13,7 +21,7 @@ async function draw(f: Blob, scale: (w: number, h: number) => number, q: number)
   const x = c.getContext('2d')!;
   x.fillStyle = '#fff';
   x.fillRect(0, 0, c.width, c.height);
-  x.drawImage(bmp, 0, 0, c.width, c.height);
+  x.drawImage(bmp.src, 0, 0, c.width, c.height);
   bmp.close();
   const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q));
   c.width = c.height = 0;

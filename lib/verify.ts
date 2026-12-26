@@ -1,3 +1,4 @@
+import { decode } from './image';
 import type { Item } from './types';
 
 /** دليل من الملف نفسه، بدون ذكاء اصطناعي: رمز الفاتورة الضريبية أو النص المكتوب داخل PDF */
@@ -88,11 +89,11 @@ export async function evidence(file: Blob, mime: string): Promise<Evidence> {
         }
       } finally { doc.loadingTask.destroy(); }
     } else {
-      const b = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const b = await decode(file);
       for (const side of [1000, 1800]) {
         const s = Math.min(1, side / Math.max(b.width, b.height)), c = document.createElement('canvas');
         c.width = Math.round(b.width * s); c.height = Math.round(b.height * s);
-        c.getContext('2d', { willReadFrequently: true })!.drawImage(b, 0, 0, c.width, c.height);
+        c.getContext('2d', { willReadFrequently: true })!.drawImage(b.src, 0, 0, c.width, c.height);
         e.qr = await scan(c);
         c.width = c.height = 0;
         if (e.qr || s === 1) break;
