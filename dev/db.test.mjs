@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { makeDb, rpc } from './mock-supabase.mjs';
 
 const db = await makeDb('CODE');
@@ -23,9 +24,9 @@ test('كل دالة بيانات ترفض الرمز الخاطئ', async () => 
     rcpt_file_delete: { p_id: id }, rcpt_item_save: { p_id: null, p_data: {} }, rcpt_item_delete: { p_id: id }, rcpt_company: { p_name: 'x' },
     rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_trash_put: { p_ids: [id] }, rcpt_trash_list: {}, rcpt_trash_back: { p_ids: [id] }, rcpt_trash_purge: { p_ids: [id] }, rcpt_log: { p_item: null }, rcpt_stmt_list: {}, rcpt_stmt_send: { p_month: '2026-12', p_note: '', p_files: true, p_brief: [] }, rcpt_stmt_stop: { p_id: id }, rcpt_stmt_ack: {}, rcpt_budget: { p_budget: 5 }, rcpt_item_check: { p_id: id, p_verified: 'qr', p_vat: 1, p_review: null }, rcpt_items_bulk: { p_ids: [id], p_title: 'x', p_category: null }, rcpt_items_drop: { p_ids: [id] }, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
   };
-  const { rows } = await db.query("select proname from pg_proc where proname like 'rcpt\\_%' and 'p_token' = any(proargnames)");
+  const { rows } = await db.query("select distinct proname from pg_proc where proname like 'rcpt\\_%' and 'p_token' = any(proargnames)");
   assert.deepEqual(rows.map((r) => r.proname).filter((n) => n !== 'rcpt_logout').sort(), Object.keys(calls).sort());
-  for (const [fn, a] of Object.entries(calls)) {
+  for (const [fn, a] of [...Object.entries(calls), ['rcpt_stmt_send', { ...calls.rcpt_stmt_send, p_answers: {} }]]) {
     for (const bad of ['', null, 'f'.repeat(64)]) await assert.rejects(rpc(db, fn, { p_token: bad, ...a }), /unauthorized/, fn);
   }
 });
@@ -120,6 +121,29 @@ test('الكشف: نسخة ثابتة، اعتماد مرة وحدة، وتنب�
   await rpc(db, 'rcpt_stmt_stop', { p_token, p_id: n.id });
   assert.equal(await rpc(db, 'rcpt_stmt_open', { p_share: n.token }), null);
   for (const i of [a, b, c]) await rpc(db, 'rcpt_item_delete', { p_token, p_id: i.id });
+});
+
+test('الكشف: ملاحظات على فواتير محددة، وردود، وفرق النسخة الجديدة', async () => {
+  const p_token = T.t, add = (title, amount, day) => rpc(db, 'rcpt_item_save', { p_token, p_id: null, p_data: { title, amount, spent_on: `2026-05-${day}` } });
+  const a = await add('أ', 10, '02'), b = await add('ب', 20, '03'), c = await add('ج', 30, '04'), send = (p_answers = {}) => rpc(db, 'rcpt_stmt_send', { p_token, p_month: '2026-05', p_note: '', p_files: false, p_brief: [], p_answers });
+  const say = (p_share, p_ok, p_marks, p_reply = '') => rpc(db, 'rcpt_stmt_decide', { p_share, p_ok, p_name: 'مدير', p_reply, p_marks });
+  const s = await send(); assert.equal(s.again, false);
+  assert.equal((await say(s.token, false, {})).error, 'reply');
+  assert.equal((await say(s.token, false, { غريب: 'x', [a.id]: '   ' })).error, 'reply');
+  const o = await say(s.token, false, { [a.id]: ' ليش؟ ', [b.id]: 'ي'.repeat(999), [randomUUID()]: 'مو من الكشف' });
+  assert.deepEqual([o.status, o.marks[a.id], o.marks[b.id].length, Object.keys(o.marks).length], ['returned', 'ليش؟', 300, 2]);
+  assert.deepEqual((await rpc(db, 'rcpt_stmt_list', { p_token })).find((x) => x.id === s.id).marks.map((m) => [m.title, m.amount]), [['أ', 10], ['ب', 20]]);
+  await rpc(db, 'rcpt_item_save', { p_token, p_id: a.id, p_data: { amount: 12 } }); await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [c.id] }); const e = await add('د', 5, '09');
+  // نسخة جديدة مع رد، ثم نسخة ثانية قبل ما يرد المدير: الرد ما يضيع
+  await send({ [a.id]: 'صححتها' }); const n = await send();
+  assert.equal(n.again, true);
+  const f = (await rpc(db, 'rcpt_stmt_open', { p_share: n.token })).followup;
+  assert.deepEqual(f.rows.map((r) => [r.title, r.was, r.now, r.answer]), [['أ', 10, 12, 'صححتها'], ['ب', 20, 20, null], ['ج', 30, null, null], ['د', null, 5, null]]);
+  assert.equal(f.total, 60);
+  assert.equal((await say(n.token, true, { [b.id]: 'تمام' })).marks[b.id], 'تمام');
+  assert.equal((await send()).again, false);
+  for (const i of [a, b, e]) await rpc(db, 'rcpt_item_delete', { p_token, p_id: i.id });
+  await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: [c.id] });
 });
 
 test('الكشف: أصول الفواتير بإذن المالك وللكشف نفسه فقط', async () => {

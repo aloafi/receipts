@@ -103,7 +103,8 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const live = up.jobs.filter((j) => LIVE.includes(j.step)).length;
   const liveIds = new Set(up.jobs.filter((j) => LIVE.includes(j.step)).map((j) => j.id));
   const stuck = data.files.filter((x) => x.status !== 'uploading' && !liveIds.has(x.id));
-  const review = items.filter((i) => i.review || i.amount === null || !i.spent_on || dups.has(i.id)).length + stuck.length;
+  const asks = new Map(data.statements.filter((s) => s.active && s.status === 'returned').flatMap((s) => s.marks.map((m) => [m.id, `${s.reply_name}: ${m.text}`] as const)));
+  const review = items.filter((i) => asks.has(i.id) || i.review || i.amount === null || !i.spent_on || dups.has(i.id)).length + stuck.length;
   const setAccount = (p: Partial<Account>) => setData((d) => d && { ...d, account: { ...d.account, ...p } });
   const gone = (ids: Set<string>) => {
     setData((d) => d && { ...d, items: d.items.filter((x) => !ids.has(x.id)) });
@@ -130,10 +131,10 @@ export default function App({ first, ready, today: day, down }: { first: All | n
 
       {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
         extra={{ name: 'الكشوف', badge: fresh ? String(fresh) : undefined, open: () => { if (fresh) api<{ list: Statement[] }>('statements', 'POST', { action: 'ack' }).then((r) => setStatements(r.list)).catch(() => {}); },
-          el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
+          el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} onItem={setSheet} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
       {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
-      {tab === 'list' && <List items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
+      {tab === 'list' && <List asks={asks} items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
         onItems={addItems} onGone={gone}
         onManual={(x) => setSheet({ file_id: x.id, title: x.note })} onRetry={retry} onFileGone={(id) => setData({ ...data, files: data.files.filter((x) => x.id !== id) })} />}
       {tab === 'settings' && <Settings onTrash={() => setBox('trash')} onLog={() => setBox('log')} a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
@@ -153,7 +154,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {show && view && <Present v={view} company={account.company} onClose={endShow} />}
       {p.on && view && <Report v={view} company={account.company} today={today} />}
 
-      {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} onClose={() => setSheet(null)}
+      {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} ask={sheet.id ? asks.get(sheet.id) : undefined} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} onClose={() => setSheet(null)}
         onSaved={(i) => { setData((d) => d && { ...d, items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}
         onDeleted={(id) => { gone(new Set([id])); setSheet(null); }} />}
     </main>

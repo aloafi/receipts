@@ -8,8 +8,8 @@ import { matches, type Filter } from '@/lib/view';
 import { Periods } from './Dashboard';
 import { Dialog, I, Riyal, Row } from './ui';
 
-export default function List({ items, files, dups, today, f, set, onItem, onManual, onRetry, onFileGone, onItems, onGone, ai }: {
-  items: Item[]; files: PendingFile[]; dups: Set<string>; today: string; f: Filter; set: (f: Filter) => void;
+export default function List({ asks, items, files, dups, today, f, set, onItem, onManual, onRetry, onFileGone, onItems, onGone, ai }: {
+  asks: Map<string, string>; items: Item[]; files: PendingFile[]; dups: Set<string>; today: string; f: Filter; set: (f: Filter) => void;
   onItem: (i: Item) => void; onManual: (file: PendingFile) => void; onRetry: (l: PendingFile[]) => void; onFileGone: (id: string) => void; onItems: (l: Item[]) => void; onGone: (ids: Set<string>) => void; ai: boolean;
 }) {
   const [q, setQ] = useState('');
@@ -21,7 +21,7 @@ export default function List({ items, files, dups, today, f, set, onItem, onManu
   const flip = (ids: string[], on: boolean) => setSel((s) => { const n = new Set(s); for (const i of ids) if (on) n.add(i); else n.delete(i); return n; });
   const apply = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); setEdit(null); setSel(null); setTitle(''); } catch { alert('ما انحفظ التغيير. تأكد من الاتصال وجرّب مرة ثانية.'); } setBusy(false); };
   const change = (b: { title?: string; category?: string }) => apply(async () => onItems((await api<{ items: Item[] }>('items/bulk', 'POST', { ids: [...sel!], ...b })).items));
-  const review = items.filter((i) => i.review || dups.has(i.id) || i.amount === null || !i.spent_on);
+  const review = items.filter((i) => asks.has(i.id) || i.review || dups.has(i.id) || i.amount === null || !i.spent_on);
   const months = useMemo(() => {
     const r = range(f.preset, today, f.custom), t = q.trim().toLowerCase();
     const l = items.filter((i) => i.spent_on && inside(i, r) && matches(i, f)
@@ -47,7 +47,7 @@ export default function List({ items, files, dups, today, f, set, onItem, onManu
                 </span>
               </li>
             ))}
-            {review.map((i) => <Row key={i.id} i={i} onItem={onItem} flag={i.review ?? (dups.has(i.id) ? 'ممكن مكررة' : 'ناقصة')} />)}
+            {review.map((i) => <Row key={i.id} i={i} onItem={onItem} flag={asks.get(i.id) ?? i.review ?? (dups.has(i.id) ? 'ممكن مكررة' : 'ناقصة')} />)}
           </ul>
         </section>
       )}

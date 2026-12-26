@@ -11,8 +11,8 @@ const toNumber = (s: string) => {
   return t === '' ? null : Number(t);
 };
 
-export default function Sheet({ item, dup, today, vendors, onClose, onSaved, onDeleted }: {
-  item: Partial<Item>; dup: boolean; today: string; vendors: string[]; onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
+export default function Sheet({ item, ask, dup, today, vendors, onClose, onSaved, onDeleted }: {
+  item: Partial<Item>; ask?: string; dup: boolean; today: string; vendors: string[]; onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const [d, setD] = useState({ title: item.title ?? '', vendor: item.vendor ?? '', category: item.category ?? 'أخرى', amount: item.amount == null ? '' : String(item.amount), spent_on: item.spent_on ?? (item.id ? '' : today), note: item.note ?? '', vat: item.vat == null ? '' : String(item.vat) });
@@ -56,6 +56,7 @@ export default function Sheet({ item, dup, today, vendors, onClose, onSaved, onD
     <dialog ref={box} className="sheet" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current?.close(); }}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <header><h2>{item.id ? 'تفاصيل الفاتورة' : 'فاتورة جديدة'}</h2><button type="button" className="icon" aria-label="إغلاق" onClick={() => box.current?.close()}><I.x /></button></header>
+        {ask && <Notice tone="warn">{ask}</Notice>}
         {item.review && <Notice tone="warn">{item.review}</Notice>}
         {dup && <Notice tone="warn" action={<button type="button" className="link" disabled={busy} onClick={() => save({ dup_ok: true })}>مو مكررة</button>}>فيه فاتورة ثانية بنفس الجهة والتاريخ والمبلغ.</Notice>}
         {item.verified && <p className="trust"><I.seal width={18} height={18} />{VERIFIED[item.verified]}</p>}

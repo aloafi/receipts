@@ -32,11 +32,14 @@ export type PendingFile = {
 export type Account = { company: string; share: string | null; provider: string | null; model: string | null; ai: boolean; budget: number | null };
 export type Statement = {
   id: string; month: string; token: string | null; active: boolean; status: 'sent' | 'approved' | 'returned'; note: string; show_files: boolean; total: number; count: number;
-  reply: string; reply_name: string; acked: boolean; sent_at: string; seen_at: string | null; decided_at: string | null; changed: boolean;
+  reply: string; reply_name: string; acked: boolean; sent_at: string; seen_at: string | null; decided_at: string | null; changed: boolean; again: boolean;
+  marks: { id: string; text: string; title: string; amount: number; spent_on: string }[];
 };
+/** اللي تغيّر بين النسخة المرجّعة والنسخة الجديدة */
+export type Followup = { total: number; reply: string; reply_name: string; rows: { id: string; title: string; mark: string | null; answer: string | null; was: number | null; now: number | null; was_on: string | null; now_on: string | null }[] };
 export type OpenStatement = {
   month: string; company: string; note: string; brief: string[]; show_files: boolean; total: number; count: number; budget: number | null; prev_total: number | null;
-  status: Statement['status']; reply: string; reply_name: string; sent_at: string; decided_at: string | null; items: Item[];
+  status: Statement['status']; reply: string; reply_name: string; sent_at: string; decided_at: string | null; items: Item[]; marks: Record<string, string>; followup: Followup | null;
 };
 export type All = { items: Item[]; files: PendingFile[]; account: Account; statements: Statement[] };
 
