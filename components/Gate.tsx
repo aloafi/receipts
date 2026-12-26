@@ -6,8 +6,8 @@ const ERR: Record<string, string> = {
   bad_password: 'كلمة المرور غلط', locked: 'محاولات كثيرة. انتظر 10 دقايق وجرّب', bad_code: 'رابط التفعيل غير صحيح أو مستخدم من قبل', short: 'لازم 8 خانات أو أكثر', not_ready: 'الموقع ما تفعّل للحين',
 };
 
-export default function Gate({ onIn }: { onIn: () => void }) {
-  const [mode, setMode] = useState<'wait' | 'login' | 'setup' | 'closed'>('wait');
+export default function Gate({ ready, onIn }: { ready: boolean; onIn: () => void }) {
+  const [mode, setMode] = useState<'login' | 'setup' | 'closed'>(ready ? 'login' : 'closed');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -16,7 +16,7 @@ export default function Gate({ onIn }: { onIn: () => void }) {
   useEffect(() => {
     const c = /^#setup=(.+)$/.exec(location.hash)?.[1] ?? '';
     setCode(c);
-    api<{ ready: boolean }>('auth').then((r) => setMode(c ? 'setup' : r.ready ? 'login' : 'closed')).catch(() => setMode('login'));
+    if (c) setMode('setup');
   }, []);
   const go = async (e: { preventDefault(): void }) => {
     e.preventDefault();
@@ -34,7 +34,7 @@ export default function Gate({ onIn }: { onIn: () => void }) {
     <main className="gate">
       <form className="paper gate-paper" onSubmit={go}>
         <h1>الفواتير</h1>
-        {mode === 'closed' ? <p>افتح الموقع من رابط التفعيل اللي وصلك عشان تحط كلمة المرور أول مرة.</p> : mode !== 'wait' && <>
+        {mode === 'closed' ? <p>افتح الموقع من رابط التفعيل اللي وصلك عشان تحط كلمة المرور أول مرة.</p> : <>
           <p>{mode === 'setup' ? 'اختر كلمة مرور لموقعك. أنت الوحيد اللي تدخل فيها.' : 'ادخل بكلمة المرور.'}</p>
           <input type="text" name="username" autoComplete="username" defaultValue="receipts" hidden readOnly />
           <label className="field"><span>كلمة المرور</span><input type="password" autoComplete={mode === 'setup' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>

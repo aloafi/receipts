@@ -21,12 +21,13 @@ type Tab = 'home' | 'upload' | 'list' | 'settings';
 const TABS: [Tab, string, keyof typeof I][] = [['home', 'الملخص', 'chart'], ['upload', 'رفع', 'up'], ['list', 'الفواتير', 'list'], ['settings', 'الإعدادات', 'gear']];
 const isTab = (s: string): s is Tab => TABS.some(([t]) => t === s);
 
-export default function App() {
-  const [today] = useState(now);
-  const [data, setData] = useState<All | null>(null);
-  const [state, setState] = useState<'load' | 'gate' | 'in' | 'down'>('load');
+export default function App({ first, ready, today: day, down }: { first: All | null; ready: boolean; today: string; down?: boolean }) {
+  const [today, setToday] = useState(day);
+  const [data, setData] = useState<All | null>(first);
+  const [state, setState] = useState<'gate' | 'in' | 'down'>(first ? 'in' : down ? 'down' : 'gate');
+  const [offline, setOffline] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
-  const [f, setF] = useState<Filter | null>(null);
+  const [f, setF] = useState<Filter | null>(() => (first ? firstFilter(first.items, day) : null));
   const [sheet, setSheet] = useState<Partial<Item> | null>(null);
   const [out, setOut] = useState(false);
   const p = usePrint();
@@ -46,8 +47,8 @@ export default function App() {
   const { resume } = up;
   const check = useVerify(data?.items ?? [], addItems);
 
-  const boot = useCallback(async () => {
-    const d = await load();
+  const boot = useCallback(async (got?: All | null) => {
+    const d = got ?? (await load());
     if (!d) return;
     setF((o) => o ?? firstFilter(d.items, now()));
     if (d.account.ai) resume(d.files.filter((x) => x.status === 'pending' || x.status === 'reading'));
@@ -56,17 +57,32 @@ export default function App() {
   useEffect(() => {
     const h = location.hash.slice(1);
     if (isTab(h)) setTab(h);
-    boot();
-  }, [boot]);
+    if (first) boot(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // يحدّث الأرقام لما ترجع للموقع بعد غياب، ويمسك انقطاع النت وتغيّر اليوم
+  useEffect(() => {
+    let left = 0;
+    const seen = () => {
+      if (document.hidden) { left = Date.now(); return; }
+      setToday(now());
+      if (left && Date.now() - left > 60_000 && state === 'in') load();
+    };
+    const net = () => { setOffline(!navigator.onLine); if (navigator.onLine && state === 'in') load(); };
+    setOffline(!navigator.onLine);
+    document.addEventListener('visibilitychange', seen);
+    addEventListener('online', net); addEventListener('offline', net);
+    return () => { document.removeEventListener('visibilitychange', seen); removeEventListener('online', net); removeEventListener('offline', net); };
+  }, [load, state]);
 
   const dups = useMemo(() => duplicates(data?.items ?? []), [data?.items]);
   const vendors = useMemo(() => [...new Set((data?.items ?? []).map((i) => i.vendor).filter(Boolean))], [data?.items]);
 
   const view = useMemo(() => (data && f && (out || p.on) ? analyze(data.items, f, today, data.account.budget) : null), [data, f, today, out, p.on]);
 
-  if (state === 'load') return <main className="gate"><p className="none">لحظة...</p></main>;
-  if (state === 'down') return <main className="gate"><div className="paper gate-paper"><h1>ما وصلنا للقاعدة</h1><p>تأكد من الاتصال وجرّب مرة ثانية.</p><button className="btn main wide" onClick={boot}>جرّب مرة ثانية</button></div></main>;
-  if (state === 'gate' || !data || !f) return <Gate onIn={boot} />;
+  if (state === 'down') return <main className="gate"><div className="paper gate-paper"><h1>ما وصلنا للقاعدة</h1><p>تأكد من الاتصال وجرّب مرة ثانية.</p><button className="btn main wide" onClick={() => boot()}>جرّب مرة ثانية</button></div></main>;
+  if (state === 'gate' || !data || !f) return <Gate ready={ready} onIn={() => boot()} />;
 
   const { items, account } = data;
   const live = up.jobs.filter((j) => LIVE.includes(j.step)).length;
@@ -84,6 +100,7 @@ export default function App() {
         {tab === 'home' && items.length > 0 && <button className="btn quiet" onClick={() => setOut(true)}><I.share />تصدير</button>}
       </header>
 
+      {offline && <Notice tone="warn">ما فيه اتصال. تقدر تتصفح الأرقام، والتعديل والرفع ينتظر رجوع النت.</Notice>}
       {tab !== 'settings' && !account.ai && <Notice tone="info" action={<button className="link" onClick={() => go('settings')}>حط المفتاح</button>}>الذكاء الاصطناعي ينتظر مفتاحك عشان يقرأ الفواتير عنك.</Notice>}
       {tab === 'home' && review > 0 && live === 0 && <Notice tone="warn" action={<button className="link" onClick={() => go('list')}>راجعها</button>}>{receiptsWord(review)} تحتاج نظرة منك.</Notice>}
 
