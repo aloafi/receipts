@@ -22,6 +22,9 @@ export function yearly(all: Counted[], year: string, today: string, budget: numb
   const base = baseline(all, today), left = live ? 12 - +today.slice(5, 7) : 0, month = live ? forecast(all, today) : null, spent = months.find((m) => m.key === now)?.total ?? 0;
   const guess = live && base && (left > 0 || month !== null) ? total + (month !== null ? Math.max(0, month - spent) : 0) + left * base.month : null;
 
+  // للتخطيط: كم تكلف 12 شهر كاملة على معدل آخر الأشهر المكتملة
+  const fresh = +year === +today.slice(0, 4) - 1 && today.slice(5, 7) <= '03', ahead = (live || fresh) && base ? { total: base.month * 12, months: base.names.length > 1 ? `${base.names[0]} إلى ${base.names[base.names.length - 1]}` : base.names[0], next: fresh || today.slice(5, 7) >= '10' ? +year + 1 : null } : null;
+
   const last = String(+year - 1), had = all.filter((i) => inside(i, { from: `${last}-01-01`, to: live ? addMonths(today, -12) : `${last}-12-31` })), was = sum(had);
   // ما نقارن بسنة ما بدأ تسجيلها إلا في نصها
   const fair = first <= `${last}-01`, change = fair && was > 0 ? ((total - was) / was) * 100 : null;
@@ -39,7 +42,7 @@ export function yearly(all: Counted[], year: string, today: string, budget: numb
   if (list.length && first === start.slice(0, 7) && start > `${year}-01-31`) facts.push(`أول فاتورة مسجلة ${dateText(start)}، فأرقام السنة تبدأ من هناك.`);
 
   const avg = averages(list, r, today);
-  return { year, live, list, total, count: list.length, months, quarters, high, low, guess, change, was, over, vendors, projects, cats, facts, avg, verified: list.filter((i) => i.verified).length,
+  return { year, live, list, total, count: list.length, months, quarters, high, low, guess, ahead, change, was, over, vendors, projects, cats, facts, avg, verified: list.filter((i) => i.verified).length,
     top: [...list].sort((x, y) => y.amount - x.amount).slice(0, 10), peak: Math.max(...months.map((m) => m.total), 1),
     bars: months.filter((m) => m.state !== 'before').map((m): Bucket => ({ key: m.key, label: m.name, full: `${m.name} ${year}`, total: m.total, count: m.count })) };
 }

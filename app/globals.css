@@ -87,7 +87,7 @@ svg { flex: none; }
 .why { color: #d5dcf7; margin-top: 2px; }
 
 /* لوحات بقية الأقسام */
-.dash .charts, .dash .flow, .dash .decisions { gap: 10px; } .dash .statements { max-width: none; } .charts .chart, .decisions > *, .statements, .year .paper, .year .brief, .year .chart { background: var(--paper); margin: 0 calc(-1 * var(--pad)); padding: 20px var(--pad) 24px; mask: none; -webkit-mask: none; } .year-desk, .year-desk > div { gap: 10px; } .year .hero { margin-bottom: 10px; }
+.dash .charts, .dash .flow, .dash .decisions, .dash .year-desk, .dash .year-desk > div { gap: 10px; } .dash .statements { max-width: none; } .charts .chart, .decisions > *, .statements, .year .paper, .year .brief, .year .chart { background: var(--paper); margin: 0 calc(-1 * var(--pad)); padding: 20px var(--pad) 24px; mask: none; -webkit-mask: none; } .year-desk, .year-desk > div { gap: 10px; } .year .hero { margin-bottom: 10px; }
 
 /* الفواتير والإعدادات والرفع بنفس اللوحات. الورقة المقصوصة تبقى للكشف وصفحة الدخول فقط */
 .list .paper, .settings .paper, .upload .paper { mask: none; -webkit-mask: none; margin-inline: calc(-1 * var(--pad)); padding: 20px var(--pad) 22px; } .list .month { background: var(--paper); margin: 0 calc(-1 * var(--pad)) 10px; padding: 14px var(--pad) 6px; } .settings { gap: 10px; }
@@ -140,9 +140,10 @@ svg { flex: none; }
 .big-only { display: none; }
 
 /* السنة */
+@media (max-width: 859px) { .dash .year-desk > div { display: contents; } .year .plan { order: 1; } .year .brief { order: 2; } .year .chart:not(.plan) { order: 3; } }
+.plan td:nth-child(3), .plan td:nth-child(4) { color: var(--soft); }
 .quarters > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; } .quarter { padding: 12px 0 4px; } .quarter > p { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; } .quarter > p span { color: var(--soft); } .quarter > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.quarter button { position: relative; min-height: 76px; padding: 10px 12px; border-radius: 8px; display: grid; align-content: space-between; } .quarter button span { font-size: 14px; } .quarter button b { font-size: 20px; line-height: 1.2; } .quarter button svg { position: absolute; left: 8px; top: 12px; } .quarter button:disabled { opacity: 1; color: var(--soft); background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
-.lv0 { background: var(--l0); } .lv1 { background: var(--l1); } .lv2 { background: var(--l2); } .lv4 { background: var(--l4); color: var(--paper); } .lv5 { background: var(--l5); color: var(--paper); }
+.quarter button { position: relative; min-height: 76px; padding: 10px 12px; border-radius: 8px; display: grid; align-content: space-between; } .quarter button { background: var(--desk); overflow: hidden; } .quarter button::after { content: ''; position: absolute; right: 0; bottom: 0; height: 6px; width: var(--w); background: var(--blue); } .quarter button.over::after { background: var(--red); } .quarter button span { font-size: 14px; } .quarter button b { font-size: 20px; line-height: 1.2; } .quarter button svg { position: absolute; left: 8px; top: 12px; } .quarter button:disabled { opacity: 1; color: var(--soft); background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .quarters .key { display: flex; align-items: center; gap: 6px; padding-top: 12px; } .quarters .key svg { color: var(--ink); } .year-desk { display: grid; gap: 28px; } .year-desk > div { display: grid; gap: 28px; align-content: start; }
 @media (min-width: 900px) { .year-desk { grid-template-columns: 7fr 5fr; gap: 48px; align-items: start; } }
 
@@ -329,7 +330,7 @@ progress { width: 100%; height: 14px; appearance: none; border: 0; border-radius
   .desk .block { padding: 22px 24px 24px; } .m-plot { height: 250px; }
   .stats { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); } .stats > div:nth-child(n+3) { border-top: 0; } .stats > div + div { border-right: 1px solid #46558f; padding-right: 24px; }
   .desk { grid-template-columns: 1fr 1fr; gap: 16px; } .col-stack { display: grid; gap: 16px; min-width: 0; } .big-only { display: flex; }
-  .dash .charts { gap: 16px; } .dash .statements { max-width: 860px; margin: 0 auto; } .flow { display: block; columns: 2; column-gap: 16px; } .flow .chart { break-inside: avoid; margin-bottom: 16px; } .month-grid button { min-height: 56px; }
+  .dash .charts, .dash .year-desk, .dash .year-desk > div { gap: 16px; } .dash .statements { max-width: 860px; margin: 0 auto; } .flow { display: block; columns: 2; column-gap: 16px; } .flow .chart { break-inside: avoid; margin-bottom: 16px; } .month-grid button { min-height: 56px; }
   .decisions { display: block; columns: 2; column-gap: 16px; } .decisions > * { break-inside: avoid; margin-bottom: 16px; }
   .toast { bottom: 24px; }
   .guest.page { padding-top: 0; } .bulk { bottom: 20px; } .tries { margin-inline: 0; padding: 0; }
