@@ -6,9 +6,9 @@ import { I } from './ui';
 
 const NAMES: Record<string, string> = { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Claude', openrouter: 'OpenRouter', gateway: 'Vercel AI Gateway' };
 
+const VERCEL = 'https://vercel.com/draloafi-7579s-projects/receipts/settings/environment-variables';
+
 export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void }) {
-  const [key, setKey] = useState('');
-  const [edit, setEdit] = useState(!a.ai);
   const [name, setName] = useState(a.company);
   const [pw, setPw] = useState({ old: '', password: '' });
   const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
@@ -22,27 +22,27 @@ export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: 
   const Msg = ({ k }: { k: string }): ReactNode => msg[k]?.t ? <p className={`hint ${msg[k].ok ? 'good' : 'bad'}`} role="status">{msg[k].t}</p> : null;
   const link = a.share ? `${location.origin}/m/${a.share}` : '';
 
-  const saveKey = run('ai', async () => {
-    const r = await api<{ error?: string; provider?: string; model?: string }>('settings', 'POST', { action: 'ai', key });
+  const test = run('ai', async () => {
+    const r = await api<{ error?: string; provider?: string; model?: string }>('settings', 'POST', { action: 'ai_test' });
     if (r.error) return say('ai', false, r.error);
     set({ ai: true, provider: r.provider!, model: r.model! });
-    setKey(''); setEdit(false); say('ai', true, 'المفتاح شغّال وجاهز يقرأ فواتيرك'); onAi();
+    say('ai', true, 'المفتاح شغّال وجاهز يقرأ فواتيرك'); onAi();
   });
 
   return (
     <div className="settings">
       <section id="ai" className="paper">
         <h2>مفتاح الذكاء الاصطناعي</h2>
-        {a.ai && !edit ? (
-          <div className="state"><I.ok /><p>متصل مع <bdi>{NAMES[a.provider ?? ''] ?? a.provider}</bdi><small><bdi>{a.model}</bdi></small></p><button className="btn quiet" onClick={() => setEdit(true)}>تغيير المفتاح</button></div>
-        ) : (
-          <form onSubmit={saveKey}>
-            <p>الصق المفتاح هنا ونتأكد إنه شغّال على طول. يشتغل مع Gemini و OpenAI و Claude و OpenRouter.</p>
-            <label className="field"><span>المفتاح</span><input type="password" dir="ltr" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} data-testid="key" /></label>
-            <div className="pair"><button className="btn main" disabled={!key.trim() || busy === 'ai'}>{busy === 'ai' ? 'نجرّب المفتاح...' : 'احفظ وجرّب'}</button>{a.ai && <button type="button" className="btn quiet" onClick={() => { setEdit(false); setKey(''); }}>إلغاء</button>}</div>
-            <small>ينحفظ مشفّر في قاعدة بياناتك وما يظهر مرة ثانية.</small>
-          </form>
-        )}
+        {a.ai ? (
+          <div className="state"><I.ok /><p>المفتاح واصل من Vercel<small><bdi>{NAMES[a.provider ?? ''] ?? a.provider}</bdi></small></p><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>{busy === 'ai' ? 'نجرّبه...' : 'جرّب المفتاح'}</button></div>
+        ) : <>
+          <ol className="steps">
+            <li>افتح إعدادات Vercel من الزر تحت.</li>
+            <li>في خانة Key اكتب <bdi>AI_API_KEY</bdi> وفي Value الصق مفتاحك، ثم Save.</li>
+            <li>اضغط Redeploy عشان يوصل المفتاح للموقع.</li>
+          </ol>
+          <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
+        </>}
         <Msg k="ai" />
       </section>
 

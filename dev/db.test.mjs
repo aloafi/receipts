@@ -21,7 +21,7 @@ test('كل دالة بيانات ترفض الرمز الخاطئ', async () => 
     rcpt_all: {}, rcpt_file_new: { p_name: 'a', p_mime: 'image/png', p_size: 1, p_sha: 's', p_note: '' }, rcpt_file_get: { p_id: id },
     rcpt_file_set: { p_id: id, p_status: 'pending', p_error: null }, rcpt_file_claim: { p_id: id }, rcpt_file_done: { p_id: id, p_items: [] },
     rcpt_file_delete: { p_id: id }, rcpt_item_save: { p_id: null, p_data: {} }, rcpt_item_delete: { p_id: id }, rcpt_company: { p_name: 'x' },
-    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
+    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
   };
   const { rows } = await db.query("select proname from pg_proc where proname like 'rcpt\\_%' and 'p_token' = any(proargnames)");
   assert.deepEqual(rows.map((r) => r.proname).filter((n) => n !== 'rcpt_logout').sort(), Object.keys(calls).sort());
@@ -46,17 +46,14 @@ test('دورة ملف كاملة: تكرار، حجز، حفظ، حذف', async 
   assert.equal((await mk('a')).id, f.id);
   await rpc(db, 'rcpt_file_set', { p_token, p_id: f.id, p_status: 'pending', p_error: null });
   assert.equal((await mk('a')).error, 'duplicate');
-  assert.equal((await rpc(db, 'rcpt_file_claim', { p_token, p_id: f.id })).error, 'no_ai');
-  await rpc(db, 'rcpt_ai_set', { p_token, p_provider: 'gemini', p_model: 'm', p_key: 'KEY1' });
-  await rpc(db, 'rcpt_ai_set', { p_token, p_provider: 'gemini', p_model: 'm', p_key: 'KEY2' });
-  assert.equal((await rpc(db, 'rcpt_file_claim', { p_token, p_id: f.id })).key, 'KEY2');
+  await rpc(db, 'rcpt_ai_model', { p_token, p_provider: 'gemini', p_model: 'm' });
+  assert.equal((await rpc(db, 'rcpt_file_claim', { p_token, p_id: f.id })).model, 'm');
   assert.equal((await rpc(db, 'rcpt_file_claim', { p_token, p_id: f.id })).error, 'busy');
   const it = { title: 'فاتورة أوبر', vendor: 'أوبر', category: 'مواصلات', amount: 24.5, spent_on: '2026-12-01' };
   assert.equal((await rpc(db, 'rcpt_file_done', { p_token, p_id: f.id, p_items: [it, it] })).length, 2);
   assert.equal((await rpc(db, 'rcpt_file_done', { p_token, p_id: f.id, p_items: [it] })).length, 2);
   const all = await rpc(db, 'rcpt_all', { p_token });
   assert.equal(all.files.length, 0);
-  assert.ok(!JSON.stringify(all).includes('KEY2'));
   const s = await rpc(db, 'rcpt_item_save', { p_token, p_id: all.items[0].id, p_data: { amount: 30, note: 'x' } });
   assert.equal(s.amount, 30);
   assert.equal(s.vendor, 'أوبر');

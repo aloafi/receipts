@@ -19,7 +19,7 @@ export async function makeDb(setupCode = 'dev-setup-code') {
     create function vault.create_secret(s text, n text, d text) returns uuid language sql as $$ insert into vault.secrets(secret) values (s) returning id $$;
     create function vault.update_secret(i uuid, s text) returns void language sql as $$ update vault.secrets set secret = s where id = i $$;
   `);
-  await db.exec(readFileSync(new URL('../supabase/001_receipts.sql', import.meta.url), 'utf8'));
+  for (const f of ['001_receipts.sql', '002_key_in_vercel.sql']) await db.exec(readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8'));
   await db.query('update receipts.account set setup_hash = $1 where id = 1', [createHash('sha256').update(setupCode).digest('hex')]);
   return db;
 }

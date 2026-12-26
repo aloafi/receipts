@@ -20,6 +20,14 @@ export function detect(key: string): Provider {
   return 'gemini';
 }
 
+/** المفتاح من متغيرات البيئة في Vercel. الاسم المعتمد AI_API_KEY، ونقبل الأسماء الدارجة احتياطاً */
+export function envKey(): string {
+  const e = process.env;
+  const v = e.AI_API_KEY || e.GEMINI_API_KEY || e.GOOGLE_API_KEY || e.OPENAI_API_KEY || e.ANTHROPIC_API_KEY || e.OPENROUTER_API_KEY || '';
+  const k = v.trim().replace(/^["']|["']$/g, '');
+  return k.length >= 15 && !/\s/.test(k) ? k : '';
+}
+
 async function call(url: string, headers: Record<string, string>, body?: unknown, ms = 50_000) {
   let r: Response;
   try {
