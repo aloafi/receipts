@@ -56,15 +56,16 @@ export function fixed(all: Counted[]) {
 export function usual(all: Counted[], r: Range, today: string) {
   const key = monthKey(r);
   if (!key) return null;
-  const begun = all.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), '9999'), day = +(r.to! < today ? r.to! : today).slice(8), l: { key: string; total: number }[] = [];
+  const begun = all.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), '9999'), day = +(r.to! < today ? r.to! : today).slice(8), l: { key: string; total: number; list: Counted[] }[] = [];
   for (let k = 1; k <= 6; k++) {
     const m = addMonths(`${key}-01`, -k).slice(0, 7);
     if (m < begun.slice(0, 7) || (m === begun.slice(0, 7) && +begun.slice(8) > 5)) break;
-    l.push({ key: m, total: sum(all.filter((i) => i.spent_on.startsWith(m) && +i.spent_on.slice(8) <= day)) });
+    const list = all.filter((i) => i.spent_on.startsWith(m) && +i.spent_on.slice(8) <= day);
+    l.push({ key: m, total: sum(list), list });
   }
   if (l.length < 3) return null;
   const total = l.reduce((a, x) => a + x.total, 0) / l.length, nm = (k: string) => MONTHS[+k.slice(5) - 1];
-  return total > 0 ? { total, names: `${nm(l[l.length - 1].key)} إلى ${nm(l[0].key)}` } : null;
+  return total > 0 ? { total, months: l, names: `${nm(l[l.length - 1].key)} إلى ${nm(l[0].key)}` } : null;
 }
 
 export function insights(o: { list: Counted[]; before: Counted[]; all: Counted[]; r: Range; today: string; budget: number | null; current: boolean; prevLabel: string }): Insight[] {

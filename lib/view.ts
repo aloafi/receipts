@@ -1,4 +1,6 @@
-import { forecast, insights, pace, unusual } from './insights';
+import { forecast, insights, pace, unusual, usual } from './insights';
+import { monthly as byMonth } from './plan';
+import { reason, verdict } from './verdict';
 import { addDays, addMonths, averages, counted, dateText, DAYS, daysBetween, group, inside, money, monthKey, MONTHS, previous, range, receiptsWord, round, sum, trend, weekday, type Bucket, type Counted, type Preset, type Range } from './stats';
 import type { Item } from './types';
 
@@ -22,6 +24,9 @@ export function periodLabel(f: Filter, r: Range, today: string, list: Counted[])
   return `${dateText(d[0])} إلى ${dateText(d[d.length - 1])}`;
 }
 
+/** مؤشر مع مرجعه: المعدل إذا عندنا أشهر كافية، وإلا الفترة السابقة */
+export type Kpi = { id: string; name: string; now: number; ref: number | null; refName: string; money: boolean; trail: number[] };
+
 export type Dim = { id: 'project' | 'category' | 'vendor' | 'month' | 'week'; name: string; rows: { key: string; name: string; total: number; count: number }[] };
 
 /** كل أرقام الملخص من مكان واحد، عشان الشاشة وتقرير PDF ونص واتساب يطلعون نفس الأرقام دائماً */
@@ -44,22 +49,39 @@ export function analyze(items: Item[], f: Filter, today: string, budget: number 
     { id: 'week' as const, name: 'الأسبوع', rows: months.length > 2 ? [] : weeks.map((g) => ({ ...g, key: g.name, name: weekName(g.name, r) })) },
   ].filter((d) => d.rows.length > 1);
 
-  let line: { now: number[]; was: number[]; days: number; from: string; wasFrom: string } | null = null;
+  const std = usual(all, r, today), run = byMonth(all, today, 6), next = plain ? forecast(all, today) : null;
+  let line: { now: number[]; was: number[]; days: number; from: string; wasFrom: string; name: string } | null = null;
   if (r.from && r.to && list.length && prev?.range.from) {
     const end = r.to < today ? r.to : today, wasTo = addDays(r.from, -1);
     if (daysBetween(r.from, r.to) >= 7 && end >= r.from) {
       const w = all.filter((i) => inside(i, { from: prev.range.from, to: wasTo }));
-      line = { now: pace(list.filter((i) => i.spent_on <= end), r.from, end), was: w.length ? pace(w, prev.range.from!, wasTo) : [], days: Math.max(daysBetween(r.from, r.to), w.length ? daysBetween(prev.range.from!, wasTo) : 0), from: r.from, wasFrom: prev.range.from! };
+      line = { now: pace(list.filter((i) => i.spent_on <= end), r.from, end), was: w.length ? pace(w, prev.range.from!, wasTo) : [], days: Math.max(daysBetween(r.from, r.to), w.length ? daysBetween(prev.range.from!, wasTo) : 0), from: r.from, wasFrom: prev.range.from!, name: month ? MONTHS[+addMonths(`${month}-01`, -1).slice(5, 7) - 1] : 'السابقة' };
+      // خط المعدل: متوسط المسار اليومي لنفس الأشهر اللي ينحسب منها المعدل
+      if (std && month) {
+        const paths = std.months.map((m) => pace(all.filter((i) => i.spent_on.startsWith(m.key)), `${m.key}-01`, addDays(addMonths(`${m.key}-01`, 1), -1))), n = daysBetween(r.from, r.to);
+        line = { ...line, days: n, name: 'المعدل', was: Array.from({ length: n }, (_, d) => paths.reduce((a, p) => a + p[Math.min(d, p.length - 1)], 0) / paths.length) };
+      }
     }
   }
+  const days = (l: Counted[]) => new Set(l.map((i) => i.spent_on)).size, many = std?.months.length ?? 0;
+  const old = std ? std.months.flatMap((m) => m.list) : before, div = std ? many : 1, refName = std ? 'المعدل' : 'السابق', oldDays = std ? std.months.reduce((a, m) => a + days(m.list), 0) : days(before), has = old.length > 0;
+  const kpis: Kpi[] = [
+    { id: 'count', name: 'الفواتير', now: list.length, ref: has ? old.length / div : null, money: false, trail: run.map((p) => p.count) },
+    { id: 'receipt', name: 'متوسط الفاتورة', now: list.length ? total / list.length : 0, ref: has ? sum(old) / old.length : null, money: true, trail: run.map((p) => p.avg) },
+    { id: 'days', name: 'أيام فيها صرف', now: days(list), ref: has ? oldDays / div : null, money: false, trail: run.map((p) => p.days) },
+    { id: 'active', name: 'متوسط يوم الصرف', now: list.length ? total / days(list) : 0, ref: has ? sum(old) / oldDays : null, money: true, trail: run.map((p) => (p.days ? p.total / p.days : 0)) },
+  ].map((k) => ({ ...k, refName }));
   const withVat = list.filter((i) => i.vat);
+  const soon = current ? forecast(all, today) : null;
   return {
+    why: std && list.length ? reason(list.length, old.length / div, total / list.length, old.length ? sum(old) / old.length : 0) : null,
+    usual: std, run, next, kpis, verdict: verdict({ total, budget: monthly ? budget : null, forecast: soon, usual: std?.total ?? null, change: was > 0 ? ((total - was) / was) * 100 : null, prevLabel: prev?.label ?? '' }),
     month, plain, r, list, all, prev, before, total, was, change: was > 0 ? ((total - was) / was) * 100 : null, label: periodLabel(f, r, today, list),
     avg: averages(list, r, today), prevAvg: before.length ? was / before.length : null,
     dims, vendors: group(list, (i) => i.vendor), months, t: trend(list, r, today), line,
     week: DAYS.map((d, i): Bucket => { const g = wd.find((x) => x.name === String(i)); return { key: String(i), label: d.replace('ال', ''), full: d, total: g?.total ?? 0, count: g?.count ?? 0 }; }),
     top: [...list].sort((a, b) => b.amount - a.amount).slice(0, 5), odd: new Set(unusual(list, all).map((x) => x.i.id)),
-    budget: monthly ? budget : null, forecast: current ? forecast(all, today) : null,
+    budget: monthly ? budget : null, forecast: soon,
     vat: { total: sum(withVat.map((i) => ({ amount: i.vat! }))), count: withVat.length },
     verified: list.filter((i) => i.verified).length,
     insights: insights({ list, before, all, r, today, budget: monthly ? budget : null, current, prevLabel: prev?.label ?? '' }),

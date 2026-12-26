@@ -19,9 +19,10 @@ function state(s: Statement | undefined): { text: string; tone: 'none' | 'wait' 
 }
 
 /** الكشوف الشهرية: إرسال للاعتماد ومتابعة الرد */
-export default function Statements({ items, statements, budget, company, today, set, review, onItem, holes, onHoles }: { holes: Gap[]; onHoles: () => void; items: Item[]; statements: Statement[]; budget: number | null; company: string; today: string; set: (l: Statement[]) => void; review: Set<string>; onItem: (i: Item) => void }) {
-  const [open, setOpen] = useState<string | null>(null), [note, setNote] = useState(''), [files, setFiles] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [again, setAgain] = useState(false);
+export default function Statements({ items, statements, budget, company, today, set, review, onItem, holes, onHoles, start, started }: { start?: string | null; started: () => void; holes: Gap[]; onHoles: () => void; items: Item[]; statements: Statement[]; budget: number | null; company: string; today: string; set: (l: Statement[]) => void; review: Set<string>; onItem: (i: Item) => void }) {
+  const [open, setOpen] = useState<string | null>(start ?? null), [note, setNote] = useState(''), [files, setFiles] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [again, setAgain] = useState(false);
   const months = useMemo(() => group(items.filter(counted), (i) => i.spent_on.slice(0, 7)).sort((a, b) => b.name.localeCompare(a.name)), [items]);
+  useEffect(() => { if (start) started(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const live = new Map(statements.filter((s) => s.active).map((s) => [s.month, s]));
   const m = months.find((x) => x.name === open), s = open ? live.get(open) : undefined, past = statements.filter((x) => x.month === open && !x.active);
   const partial = open === today.slice(0, 7), lack = holes.filter((g) => g.day.slice(0, 7) === open).length, doubt = m ? m.items.filter((i) => review.has(i.id)).length : 0;

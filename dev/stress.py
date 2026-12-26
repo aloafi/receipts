@@ -14,8 +14,8 @@ with sync_playwright() as p:
     cdp = c.new_cdp_session(g); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})
     s = time.time(); g.goto('http://localhost:3101/'); g.locator('.total').wait_for(); print(f'فتح: {time.time()-s:.2f} ث (معالج أبطأ 4 مرات)')
     for n in ('الكل', 'هذه السنة', 'هذا الشهر', 'آخر 3 أشهر'):
-        ms = g.evaluate("""n=>new Promise(r=>{const b=[...document.querySelectorAll('.periods button')].find(x=>x.textContent===n),t=performance.now();b.click();requestAnimationFrame(()=>requestAnimationFrame(()=>r(performance.now()-t)))})""", n); print(f'  {n}: {ms:.0f} م.ث')
-    g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(900); g.screenshot(path=OUT + '/s-all.png', full_page=True)
+        ms = g.evaluate("""n=>new Promise(r=>{document.querySelector('.when button').click();requestAnimationFrame(()=>{const b=[...document.querySelectorAll('.presets button')].find(x=>x.textContent===n),t=performance.now();b.click();requestAnimationFrame(()=>requestAnimationFrame(()=>r(performance.now()-t)))})})""", n); print(f'  {n}: {ms:.0f} م.ث')
+    g.locator('.when button').first.click(); g.locator('.presets').get_by_role('button', name='الكل').click(); g.wait_for_timeout(900); g.screenshot(path=OUT + '/s-all.png', full_page=True)
     s = time.time(); g.locator('.tabs button').nth(2).click(); g.locator('.month').first.wait_for(); print(f'القائمة: {time.time()-s:.2f} ث')
     s = time.time(); g.locator('.search input').fill('جهة 7'); g.wait_for_timeout(50); print(f'البحث: {time.time()-s:.2f} ث')
     cdp.send('Emulation.setCPUThrottlingRate', {'rate': 1})

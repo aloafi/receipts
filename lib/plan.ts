@@ -1,7 +1,7 @@
 import { median } from './insights';
 import { addDays, addMonths, daysBetween, group, inside, MONTHS, sum, type Counted } from './stats';
 
-export type Point = { key: string; name: string; total: number; count: number; avg: number; partial: boolean };
+export type Point = { key: string; name: string; total: number; count: number; avg: number; days: number; partial: boolean };
 
 /** آخر n شهر متتالية (الشهر الفاضي يطلع صفر)، عشان خط السير ما يقفز فوق الأشهر الفاضية */
 export function monthly(all: Counted[], today: string, n = 6): Point[] {
@@ -12,7 +12,7 @@ export function monthly(all: Counted[], today: string, n = 6): Point[] {
     const key = addMonths(`${now}-01`, -k).slice(0, 7);
     if (key < first) break;
     const g = by.get(key), total = g?.total ?? 0, count = g?.count ?? 0;
-    out.unshift({ key, name: `${MONTHS[+key.slice(5) - 1]} ${key.slice(0, 4)}`, total, count, avg: count ? total / count : 0, partial: key === now && addDays(addMonths(`${key}-01`, 1), -1) !== today });
+    out.unshift({ key, name: `${MONTHS[+key.slice(5) - 1]} ${key.slice(0, 4)}`, total, count, avg: count ? total / count : 0, days: new Set(g?.items.map((i) => i.spent_on)).size, partial: key === now && addDays(addMonths(`${key}-01`, 1), -1) !== today });
   }
   return out;
 }

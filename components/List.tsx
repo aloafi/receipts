@@ -5,7 +5,7 @@ import { group, inside, MONTHS, range, receiptsWord, sum } from '@/lib/stats';
 import type { Item, PendingFile } from '@/lib/types';
 import { CATEGORIES } from '@/lib/types';
 import { matches, type Filter } from '@/lib/view';
-import { Periods } from './Dashboard';
+import { Chips, When } from './Exec';
 import { ProjectField } from './Projects';
 import { Dialog, I, Riyal, Row } from './ui';
 
@@ -52,7 +52,8 @@ export default function List({ asks, projects, items, files, dups, today, f, set
           </ul>
         </section>
       )}
-      <Periods f={f} set={set} />
+      <div className="list-when"><When f={f} set={set} items={items} today={today} small /></div>
+      <Chips f={f} set={set} />
       <div className="find"><label className="search"><I.search /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث باسم أو جهة أو مبلغ" aria-label="بحث" /></label>{shown > 0 && <button className="btn quiet" aria-pressed={!!sel} onClick={() => setSel(sel ? null : new Set())}>{sel ? 'إلغاء' : 'تحديد'}</button>}</div>
       {months.map((m) => {
         const rows = m.items.map((x) => x.i).sort((a, b) => b.spent_on!.localeCompare(a.spent_on!)).slice(0, Math.max(0, left));
