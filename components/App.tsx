@@ -35,7 +35,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const [today, setToday] = useState(day);
   const [data, setData] = useState<All | null>(first);
   const [state, setState] = useState<'gate' | 'in' | 'down'>(first ? 'in' : down ? 'down' : 'gate');
-  const [offline, setOffline] = useState(false);
+  const [offline, setOffline] = useState(false), [stale, setStale] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const [f, setF] = useState<Filter | null>(() => (first ? firstFilter(first.items, day) : null));
   const [sheet, setSheet] = useState<Partial<Item> | null>(null);
@@ -52,6 +52,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const load = useCallback(async () => {
     try {
       const d = await api<All>('data');
+      setStale(!!d.build && d.build !== process.env.BUILD);
       setData(d); setState('in');
       return d;
     } catch (e) { setState((s) => (e instanceof NoSession ? 'gate' : s === 'in' ? s : 'down')); return null; }
@@ -92,6 +93,14 @@ export default function App({ first, ready, today: day, down }: { first: All | n
     addEventListener('online', net); addEventListener('offline', net);
     return () => { document.removeEventListener('visibilitychange', seen); removeEventListener('online', net); removeEventListener('offline', net); };
   }, [load, state]);
+
+  // نزلت نسخة أحدث والصفحة مفتوحة: نحدّثها لحالها إذا ما فيه رفع ولا نافذة ولا كتابة، وإلا نترك الزر للمالك
+  const running = up.jobs.some((j) => LIVE.includes(j.step));
+  useEffect(() => {
+    if (!stale || running || !navigator.onLine) return;
+    const a = document.activeElement;
+    if (!document.querySelector('dialog[open], .present, .picks') && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) location.reload();
+  }, [stale, running]);
 
   const dups = useMemo(() => duplicates(data?.items ?? []), [data?.items]);
   const holes = useMemo(() => gaps((data?.items ?? []).filter(counted), today, data?.account.prefs?.full), [data?.items, data?.account.prefs?.full, today]);
@@ -146,6 +155,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
     <main className="page">
       {(tab !== 'home' || !items.length) && <header className="top"><h1>{title}</h1></header>}
 
+      {stale && !running && <Notice tone="info" action={<button className="link" onClick={() => location.reload()}>حدّث</button>}>نزلت نسخة أحدث من الموقع.</Notice>}
       {offline && <Notice tone="warn">ما فيه اتصال. تقدر تتصفح الأرقام، والتعديل والرفع ينتظر رجوع النت.</Notice>}
       {tab !== 'settings' && !account.ai && <Notice tone="info" action={<button className="link" onClick={() => go('settings')}>حط المفتاح</button>}>الذكاء الاصطناعي ينتظر مفتاحك عشان يقرأ الفواتير عنك.</Notice>}
       {tab === 'list' && holes.length > 0 && <Notice tone="info" action={<button className="link" onClick={() => setBox('gaps')}>شوفها</button>}>{daysWord(holes.length)} فيها فواتير أقل من المعتاد. يمكن فيه فواتير ما رفعتها.</Notice>}

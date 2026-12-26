@@ -49,7 +49,7 @@ export type OpenStatement = {
   status: Statement['status']; reply: string; reply_name: string; sent_at: string; decided_at: string | null; items: Item[]; marks: Record<string, string>; followup: Followup | null;
 };
 export type Project = { name: string; budget: number | null };
-export type All = { projects: Project[]; items: Item[]; files: PendingFile[]; account: Account; statements: Statement[] };
+export type All = { build?: string; projects: Project[]; items: Item[]; files: PendingFile[]; account: Account; statements: Statement[] };
 
 export const CATEGORIES = [
   'مواصلات', 'وقود', 'أكل وضيافة', 'سكن وفنادق', 'طيران', 'اتصالات وإنترنت', 'اشتراكات وبرامج',

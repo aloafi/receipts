@@ -96,6 +96,7 @@ export default function Settings({ a, set, onAi, onLogout, onTrash, onLog, backu
 
       <section className="paper">
         <h2>كلمة المرور</h2>
+        <p>تغييرها يطلّع كل الأجهزة الثانية من الموقع.</p>
         <form onSubmit={run('pw', async () => {
           const r = await api<{ error?: string }>('auth', 'POST', { action: 'password', ...pw });
           if (r.error) return say('pw', false, r.error === 'short' ? 'الجديدة لازم 8 خانات أو أكثر' : 'كلمة المرور الحالية غلط');

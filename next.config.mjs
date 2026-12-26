@@ -7,6 +7,8 @@ const csp = [
 
 export default {
   poweredByHeader: false,
+  // رقم النسخة ينكتب وقت البناء، والمتصفح يعرف منه إذا نزلت نسخة أحدث
+  env: { BUILD: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.BUILD_TAG ?? 'local' },
   async headers() {
     return [{
       source: '/:path*',

@@ -36,6 +36,8 @@ test('anon ما يوصل للجداول ولا للدوال الداخلية', a
   await assert.rejects(db.query('select * from receipts.items'), /permission denied/);
   await assert.rejects(db.query('select receipts.new_session()'), /permission denied/);
   assert.equal((await db.query('select public.rcpt_header_ok() as k')).rows[0].k, false);
+  // الحذف المباشر بدون سلة مقفل من برا حتى مع جلسة صحيحة
+  await assert.rejects(db.query("select public.rcpt_item_delete('x', '00000000-0000-0000-0000-000000000000')"), /permission denied/);
   await db.exec('reset role');
 });
 
