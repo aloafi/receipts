@@ -1,12 +1,20 @@
 import { forecast, insights, pace, unusual } from './insights';
-import { addDays, averages, counted, dateText, DAYS, daysBetween, group, inside, money, MONTHS, previous, range, receiptsWord, round, sum, trend, weekday, type Bucket, type Counted, type Preset, type Range } from './stats';
+import { addDays, addMonths, averages, counted, dateText, DAYS, daysBetween, group, inside, money, monthKey, MONTHS, previous, range, receiptsWord, round, sum, trend, weekday, type Bucket, type Counted, type Preset, type Range } from './stats';
 import type { Item } from './types';
 
 export type Filter = { preset: Preset; custom: Range; category: string | null; vendor: string | null };
 export const matches = (i: Item, f: Filter) => (f.category === null || i.category === f.category) && (f.vendor === null || i.vendor === f.vendor);
 
+/** ينقل الفلتر لشهر معيّن، ويرجع لـ«هذا الشهر» و«الشهر الماضي» إذا كان واحد منهم */
+export function toMonth(f: Filter, key: string, today: string): Filter {
+  const now = today.slice(0, 7), last = addMonths(`${now}-01`, -1).slice(0, 7);
+  if (key === now) return { ...f, preset: 'month' };
+  if (key === last) return { ...f, preset: 'last' };
+  return { ...f, preset: 'custom', custom: { from: `${key}-01`, to: addDays(addMonths(`${key}-01`, 1), -1) } };
+}
+
 export function periodLabel(f: Filter, r: Range, today: string, list: Counted[]) {
-  if ((f.preset === 'month' || f.preset === 'last') && r.from) return `${MONTHS[+r.from.slice(5, 7) - 1]} ${r.from.slice(0, 4)}`;
+  if (monthKey(r) && r.from) return `${MONTHS[+r.from.slice(5, 7) - 1]} ${r.from.slice(0, 4)}`;
   if (f.preset === 'year') return `سنة ${today.slice(0, 4)}`;
   if (r.from && r.to) return r.from === r.to ? dateText(r.from) : `${dateText(r.from)} إلى ${dateText(r.to)}`;
   if (!list.length) return 'كل الفترات';
@@ -20,9 +28,10 @@ export type Dim = { id: 'category' | 'vendor' | 'month' | 'week'; name: string; 
 export function analyze(items: Item[], f: Filter, today: string, budget: number | null) {
   const all = items.filter(counted).filter((i) => matches(i, f));
   const r = range(f.preset, today, f.custom), list = all.filter((i) => inside(i, r));
-  const prev = previous(f.preset, r, today), before = prev ? all.filter((i) => inside(i, prev.range)) : [];
+  const month = monthKey(r), kind = month ? (month === today.slice(0, 7) ? 'month' : 'last') : f.preset;
+  const prev = previous(kind, r, today), before = prev ? all.filter((i) => inside(i, prev.range)) : [];
   const total = sum(list), was = sum(before), plain = f.category === null && f.vendor === null;
-  const current = f.preset === 'month' && plain, monthly = plain && (f.preset === 'month' || f.preset === 'last');
+  const current = kind === 'month' && plain, monthly = plain && month !== null;
   const wd = group(list, (i) => String(weekday(i.spent_on)));
   const months = group(list, (i) => i.spent_on.slice(0, 7)).sort((a, b) => b.name.localeCompare(a.name));
   const weeks = group(list, (i) => addDays(i.spent_on, -weekday(i.spent_on))).sort((a, b) => b.name.localeCompare(a.name));
@@ -44,7 +53,7 @@ export function analyze(items: Item[], f: Filter, today: string, budget: number 
   }
   const withVat = list.filter((i) => i.vat);
   return {
-    r, list, all, prev, before, total, was, change: was > 0 ? ((total - was) / was) * 100 : null, label: periodLabel(f, r, today, list),
+    month, plain, r, list, all, prev, before, total, was, change: was > 0 ? ((total - was) / was) * 100 : null, label: periodLabel(f, r, today, list),
     avg: averages(list, r, today), prevAvg: before.length ? was / before.length : null,
     dims, vendors: group(list, (i) => i.vendor), months, t: trend(list, r, today), line,
     week: DAYS.map((d, i): Bucket => { const g = wd.find((x) => x.name === String(i)); return { key: String(i), label: d.replace('ال', ''), full: d, total: g?.total ?? 0, count: g?.count ?? 0 }; }),

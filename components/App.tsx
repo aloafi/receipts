@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
 import { duplicates, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
@@ -82,6 +82,14 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const dups = useMemo(() => duplicates(data?.items ?? []), [data?.items]);
   const vendors = useMemo(() => [...new Set((data?.items ?? []).map((i) => i.vendor).filter(Boolean))], [data?.items]);
 
+  // المطابقة تشتغل لحالها مرة لكل زيارة، بعد ما الصفحة تهدأ، وما تزاحم الرفع
+  const checked = useRef(false), { todo, start: check1 } = check, idle = !up.jobs.some((j) => LIVE.includes(j.step));
+  useEffect(() => {
+    if (checked.current || state !== 'in' || !todo || !idle || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const t = setTimeout(() => { if (!document.hidden && navigator.onLine) { checked.current = true; check1(); } }, 2500);
+    return () => clearTimeout(t);
+  }, [state, todo, idle, check1]);
+
   const view = useMemo(() => (data && f && (out || show || p.on) ? analyze(data.items, f, today, data.account.budget) : null), [data, f, today, out, show, p.on]);
 
   if (state === 'down') return <main className="gate"><div className="paper gate-paper"><h1>ما وصلنا للقاعدة</h1><p>تأكد من الاتصال وجرّب مرة ثانية.</p><button className="btn main wide" onClick={() => boot()}>جرّب مرة ثانية</button></div></main>;
@@ -110,7 +118,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {tab === 'home' && live === 0 && (check.state ? <Notice tone="info" action={check.state.done ? <button className="link" onClick={check.hide}>تم</button> : undefined}>{check.state.done ? `طابقنا ${check.state.total} ملف: ${check.state.ok} مطابقة${check.state.bad ? `، و${check.state.bad} تحتاج مراجعة` : ''}${check.state.total - check.state.ok - check.state.bad > 0 ? `، و${check.state.total - check.state.ok - check.state.bad} ما فيها نص ولا رمز نطابق معه` : ''}.` : `نطابق المبالغ مع الملفات الأصلية ${check.state.pct}%`}</Notice>
         : check.todo > 0 && <Notice tone="info" action={<button className="link" onClick={check.start}>طابقها</button>}>{receiptsWord(check.todo)} نقدر نتأكد من مبالغها من الملف الأصلي.</Notice>)}
 
-      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined} />
+      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
       {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
       {tab === 'list' && <List items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}

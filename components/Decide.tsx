@@ -7,6 +7,32 @@ import { pace } from '@/lib/insights';
 import { Pace } from './charts';
 import { Riyal } from './ui';
 
+/** الميزانية: كل شهر مقابل الحد، ومين تجاوز. المالك يعدلها من نفس المكان */
+export function Budget({ all, today, budget, plain, save }: { all: Counted[]; today: string; budget: number | null; plain: boolean; save?: (n: number | null) => Promise<void> }) {
+  const months = useMemo(() => monthly(all, today, 6), [all, today]), b = useMemo(() => baseline(all, today), [all, today]);
+  const [text, setText] = useState(budget ? String(budget) : ''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  if (!plain || (!save && !budget) || !months.length) return null;
+  const put = async (n: number | null) => { setBusy(true); setErr(''); try { await save!(n); setText(n ? String(n) : ''); } catch { setErr('ما انحفظت، جرّب مرة ثانية'); } setBusy(false); };
+  const typed = Number(text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,٬\s]/g, '')), top = Math.max(...months.map((m) => m.total), budget ?? 0, 1);
+  const over = budget ? months.filter((m) => m.total > budget) : [], sug = b ? [['أقل 10%', 0.9], ['مثل المعتاد', 1], ['أعلى 10%', 1.1]].map(([n, k]) => ({ n: String(n), v: Math.max(50, Math.round((b.month * +k) / 50) * 50) })).filter((x, i, a) => a.findIndex((y) => y.v === x.v) === i) : [];
+  return (
+    <section className="chart decide budget-card">
+      <header><h2>الميزانية</h2>{budget && <p className="readout"><span>{over.length ? `تجاوزناها ${over.length === 1 ? 'مرة' : over.length === 2 ? 'مرتين' : `${over.length} مرات`} في آخر ${months.length} أشهر` : `ما تجاوزناها في آخر ${months.length} أشهر`}</span></p>}</header>
+      <ol className="versus-budget">{[...months].reverse().map((m) => (
+        <li key={m.key}><span>{m.name.split(' ')[0]}{m.partial ? ' لين اليوم' : ''}</span><b><bdi>{round(m.total)}</bdi></b><i className={budget && m.total > budget ? 'over' : ''}><u style={{ width: `${(m.total / top) * 100}%` }} />{budget && <s style={{ right: `${(budget / top) * 100}%` }} />}</i></li>
+      ))}</ol>
+      {budget && <p className="key"><i className="mark" />الخط هو الميزانية <Riyal n={budget} /></p>}
+      {save && <>
+        <form className="inline" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !(typed > 0)) return setErr('اكتب المبلغ بالأرقام'); put(typed > 0 ? typed : null); }}>
+          <input inputMode="decimal" dir="ltr" value={text} onChange={(e) => setText(e.target.value)} aria-label="الميزانية الشهرية بالريال" placeholder="الميزانية الشهرية" /><button className="btn quiet" disabled={busy}>حفظ</button>
+        </form>
+        {sug.length > 0 && <div className="tries sug">{sug.map((x) => <button key={x.n} disabled={busy} onClick={() => put(x.v)}>{x.n}: <bdi>{money(x.v)}</bdi></button>)}</div>}
+        {err && <p className="hint bad" role="alert">{err}</p>}
+      </>}
+    </section>
+  );
+}
+
 /** مقارنة أي شهرين */
 export function Compare({ all, today }: { all: Counted[]; today: string }) {
   const months = useMemo(() => monthly(all, today, 60).filter((m) => m.count).reverse(), [all, today]);

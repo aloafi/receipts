@@ -16,12 +16,13 @@ with sync_playwright() as p:
         g.add_style_tag(content='.tabs{visibility:hidden}'); shot(n, full_page=True); g.evaluate("[...document.querySelectorAll('style')].at(-1).remove()")
     def nav(n): g.locator('.tabs button').nth(n).click(); g.wait_for_timeout(250)
     ok = lambda w, x='': print('ok ', w, x)
+    def part(n, pg=None): (pg or g).locator('.views').get_by_role('button', name=n).click(); (pg or g).wait_for_timeout(500)
     g.goto(A + '/#setup=dev-setup-code'); g.locator('input[type=password]').nth(0).fill('test-pass-1'); g.locator('input[type=password]').nth(1).fill('test-pass-1'); g.get_by_role('button', name='ابدأ').click()
     expect(g.get_by_text('هنا يطلع ملخص الصرف')).to_be_visible()
     # بدون مفتاح: تنحفظ وتنتظر، وبعد المفتاح تنقرأ لحالها ثم نطابقها
     nav(1); g.get_by_test_id('files').set_input_files(uber[:10]); g.get_by_role('button', name='ارفع 10 فواتير').click(); expect(g.get_by_role('button', name='حط مفتاح')).to_be_visible(timeout=30000); expect(g.locator('.percent')).to_contain_text('0%')
     g.goto(B); nav(1); expect(g.get_by_text('خلصنا', exact=True)).to_be_visible(timeout=30000); nav(0)
-    g.get_by_role('button', name='طابقها').click(); expect(g.get_by_text('طابقنا 10 ملف')).to_be_visible(timeout=60000); ok('مطابقة القديم', g.locator('.notice.info').inner_text().replace('\n', ' '))
+    expect(g.get_by_text('طابقنا 10 ملف')).to_be_visible(timeout=60000); ok('مطابقة القديم', g.locator('.notice.info').inner_text().replace('\n', ' '))
     v = {round(i['amount'], 2): i['verified'] for i in data()['items']}; assert v[round(truth[8][0], 2)] is None and v[round(truth[9][0], 2)] is None, v; assert v[round(truth[0][0], 2)] == 'qr' and v[round(truth[1][0], 2)] == 'text'
     g.locator('.notice.info button').click()
     # الباقي دفعة وحدة
@@ -43,13 +44,20 @@ with sync_playwright() as p:
     assert digits(g.locator('.total').inner_text()) == str(round(sum(a for a, _ in truth))); ok('المجموع', g.locator('.total').inner_text())
     # طول كل عمود لازم يطابق رقمه، في كل الرسوم
     def bars(q, val):
-        for h, x in g.evaluate("([q,v])=>{const l=[...document.querySelectorAll(q)].map(b=>[b.querySelector('i').getBoundingClientRect().height,parseFloat((v==='aria'?b.getAttribute('aria-label').split(': ')[1].split(' ')[0]:b.querySelector('b').textContent).replace(/[^0-9.]/g,''))]),m=l.reduce((a,b)=>b[1]>a[1]?b:a);return l.map(b=>[b[0]/m[0],b[1]/m[1]])}", [q, val]): assert x >= 0 and abs(h - x) < .03, (q, h, x)
-    bars('.hero-bars button', 'b'); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(700); bars('.chart.wide .col', 'aria'); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(700); ok('أطوال الأعمدة تطابق الأرقام')
+        for h, x in g.evaluate("([q,v])=>{const l=[...document.querySelectorAll(q)].map(b=>[v==='b2'?b.querySelector('u').getBoundingClientRect().width:b.querySelector('i').getBoundingClientRect().height,parseFloat((v==='b2'?b.querySelector('b').textContent:v==='aria'?b.getAttribute('aria-label').split(': ')[1].split(' ')[0]:b.querySelector('b').textContent).replace(/[^0-9.]/g,''))]),m=l.reduce((a,b)=>b[1]>a[1]?b:a);return l.map(b=>[b[0]/m[0],b[1]/m[1]])}", [q, val]): assert x >= 0 and abs(h - x) < .03, (q, h, x)
+    bars('.hero-bars button', 'b'); part('التحليل'); full('24-study-all'); bars('.chart.wide .col', 'aria'); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(700); bars('.chart.wide .col', 'aria'); full('25-study'); part('النظرة'); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(700); ok('أطوال الأعمدة تطابق الأرقام')
     # تراجع الخلاصة
     if g.locator('.brief .link').count(): g.locator('.brief .link').first.click(); g.wait_for_timeout(300); shot('04-peek'); g.keyboard.press('Escape')
+    # التنقل بين الأشهر بالأسهم
+    g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(800); seenm = []
+    for _ in range(4): seenm.append((g.locator('.hero-when p').inner_text(), digits(g.locator('.total').inner_text()))); g.get_by_role('button', name='الشهر السابق').click(); g.wait_for_timeout(750)
+    names = {'ديسمبر': '2026-12', 'نوفمبر': '2026-11', 'أكتوبر': '2026-10', 'سبتمبر': '2026-09'}
+    assert [n.split()[0] for n, _ in seenm] == list(names) and all(abs(int(t) - sum(a for a, d in truth if d.startswith(names[n.split()[0]]))) <= 1 for n, t in seenm), seenm; ok('التنقل بين الأشهر', seenm); assert g.get_by_role('button', name='الشهر السابق').is_disabled(); shot('26-august'); g.get_by_role('button', name='هذا الشهر', exact=True).click()
+    # الميزانية بضغطة، ومن قسم القرار
+    g.locator('.offer').click(); expect(g.locator('.budget')).to_be_visible(); ok('ميزانية بضغطة', data()['account']['budget']); part('القرار'); bars('.versus-budget li', 'b2'); shot('27-budget'); full('28-decide')
     # المقارنة وماذا لو
     q = g.locator('.versus select'); want = {k: sum(a for a, d in truth if d.startswith(k)) for k in ('2026-10', '2026-09')}; q.nth(0).select_option('2026-10'); q.nth(1).select_option('2026-09'); r0 = g.locator('.decide table tbody tr').first.inner_text(); assert str(round(want['2026-10'])) in r0 and str(round(want['2026-09'])) in r0, (r0, want); ok('مقارنة شهرين', r0.replace('\t', ' '))
-    g.locator('.slider input').nth(0).fill('-20'); base = sum(a for a, d in truth if d[:7] in ('2026-09', '2026-10', '2026-11')) / 3; y = int(digits(g.locator('.outcome .good b').inner_text())); assert abs(y - base * .2 * 12) < 2, (y, base); ok('ماذا لو', f'{y} ريال توفير بالسنة'); g.locator('.decisions').scroll_into_view_if_needed(); g.wait_for_timeout(200); shot('18-decide')
+    g.locator('.slider input').nth(0).fill('-20'); base = sum(a for a, d in truth if d[:7] in ('2026-09', '2026-10', '2026-11')) / 3; y = int(digits(g.locator('.outcome .good b').inner_text())); assert abs(y - base * .2 * 12) < 2, (y, base); ok('ماذا لو', f'{y} ريال توفير بالسنة'); g.locator('.decisions').scroll_into_view_if_needed(); g.wait_for_timeout(200); shot('18-decide'); part('النظرة')
     # العرض
     g.evaluate('scrollTo(0,0)'); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.get_by_role('button', name='عرض', exact=True).click(); k = g.locator('.s-steps button').count()
     for z in range(k): g.wait_for_timeout(420); shot(f'19-show-{z}'); g.keyboard.press('ArrowLeft')
@@ -82,7 +90,7 @@ with sync_playwright() as p:
     # المدير
     nav(3); g.get_by_role('button', name='سوّ رابط').click(); link = g.locator('.copy').input_value()
     c2 = b.new_context(viewport={'width': 1360, 'height': 900}, locale='ar-SA', timezone_id='Asia/Riyadh'); m = c2.new_page(); m.on('pageerror', lambda e: errs.append('mgr ' + str(e))); m.goto(link); m.wait_for_timeout(700); shot('15-manager', m); shot('16-manager-full', m, full_page=True)
-    m.get_by_role('button', name='الكل', exact=True).click(); m.wait_for_timeout(800); shot('17-manager-all', m, full_page=True); assert m.locator('.ask').count() == 0
+    m.get_by_role('button', name='الكل', exact=True).click(); m.wait_for_timeout(800); part('التحليل', m); shot('17-manager-all', m, full_page=True); part('القرار', m); shot('29-manager-decide', m, full_page=True); part('النظرة', m); assert m.locator('.ask').count() == 0
     assert c2.request.get(B + '/api/data').status == 401 and c2.request.post(B + '/api/ask', data={'q': 'x'}).status == 401 and c2.request.post(B + '/api/items/bulk', data={'ids': []}).status == 401
     m.get_by_role('button', name='عرض', exact=True).click(); m.wait_for_timeout(500); shot('20-show-wide', m); m.keyboard.press('ArrowLeft'); m.keyboard.press('ArrowLeft'); m.wait_for_timeout(500); bars_ok = m.evaluate("(()=>{const l=[...document.querySelectorAll('.s-bars > div')].map(b=>[b.querySelector('i').getBoundingClientRect().height,+b.querySelector('b').textContent.replace(/[^0-9.]/g,'')]),t=l.reduce((a,b)=>b[1]>a[1]?b:a);return l.length>1&&t[0]>150&&l.every(b=>Math.abs(b[0]/t[0]-b[1]/t[1])<.03)})()"); assert bars_ok; shot('21-show-wide', m); m.keyboard.press('Escape'); m.wait_for_timeout(400)
     m.evaluate("dispatchEvent(new Event('beforeprint'))"); m.wait_for_timeout(300); m.pdf(path=OUT + '/report.pdf', prefer_css_page_size=True, print_background=True); ok('التقرير')

@@ -28,6 +28,9 @@ export function range(p: Preset, today: string, custom: Range): Range {
   return { from: null, to: null };
 }
 
+/** إذا الفترة شهر كامل بالضبط ترجع مفتاحه 2026-11، عشان نعامله كشهر حتى لو جاء من «فترة محددة» */
+export const monthKey = (r: Range) => (r.from && r.to && r.from.endsWith('-01') && r.to === monthEnd(r.from) ? r.from.slice(0, 7) : null);
+
 /** الفترة السابقة بنفس عدد الأيام اللي مضت، عشان ما نقارن نص شهر بشهر كامل */
 export function previous(p: Preset, r: Range, today: string): { range: Range; label: string } | null {
   if (!r.from || !r.to || p === 'all') return null;
