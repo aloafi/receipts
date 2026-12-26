@@ -1,6 +1,7 @@
 'use client';
 import { useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
+import { dateText } from '@/lib/stats';
 import type { Account } from '@/lib/types';
 import { I } from './ui';
 
@@ -8,11 +9,12 @@ const NAMES: Record<string, string> = { gemini: 'Google Gemini', openai: 'OpenAI
 
 const VERCEL = 'https://vercel.com/draloafi-7579s-projects/receipts/settings/environment-variables';
 
-export default function Settings({ a, set, onAi, onLogout, onTrash, onLog }: { a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void; onTrash: () => void; onLog: () => void }) {
+export default function Settings({ a, set, onAi, onLogout, onTrash, onLog, backup, count }: { backup: (step: (n: number) => void) => Promise<{ files: number; missing: number }>; count: number; a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void; onTrash: () => void; onLog: () => void }) {
   const [name, setName] = useState(a.company);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? '');
   const [budget, setBudget] = useState(a.budget ? String(a.budget) : '');
   const [pw, setPw] = useState({ old: '', password: '' });
+  const [pct, setPct] = useState<number | null>(null);
   const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
   const [busy, setBusy] = useState('');
   const say = (k: string, ok: boolean, t: string) => setMsg((m) => ({ ...m, [k]: { ok, t } }));
@@ -83,6 +85,14 @@ export default function Settings({ a, set, onAi, onLogout, onTrash, onLog }: { a
           <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
         </>}
         <Msg k="ai" />
+      </section>
+
+      <section className="paper">
+        <h2>نسخة احتياطية</h2>
+        <p>ملف واحد فيه كل أصول فواتيرك وجدول Excel والبيانات كاملة. احفظه في جهازك أو سحابتك مرة كل شهر.{a.prefs?.saved ? ` آخر نسخة ${dateText(a.prefs.saved)}.` : ''}</p>
+        <button className="btn quiet" disabled={pct !== null || !count} onClick={run('zip', async () => { setPct(0); try { const r = await backup(setPct); say('zip', !r.missing, r.missing ? `انحفظت النسخة، و${r.missing} ملف ما قدرنا نجيبها. جرّب مرة ثانية` : `انحفظت النسخة وفيها ${r.files} ملف`); } finally { setPct(null); } })}><I.zip />{pct === null ? 'نزّل النسخة' : `نجهزها ${pct}%`}</button>
+        {pct !== null && <progress max={100} value={pct} aria-label="تجهيز النسخة" />}
+        <Msg k="zip" />
       </section>
 
       <section className="paper">

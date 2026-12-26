@@ -13,7 +13,7 @@ export const POST = route(async (req: Request) => {
   }
   if (b.action === 'prefs') {
     const l = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
-    return my('rcpt_prefs', { p_prefs: { look: lookOf({ look: l(b.look) }), full: [...new Set(l(b.full).filter((d) => validDate(d)))].sort().slice(-1500) } });
+    return my('rcpt_prefs', { p_prefs: { look: lookOf({ look: l(b.look) }), full: [...new Set(l(b.full).filter((d) => validDate(d)))].sort().slice(-1500), ...(validDate(b.saved) ? { saved: b.saved } : {}) } });
   }
   if (b.action === 'share') return { share: await my('rcpt_share', { p_on: Boolean(b.on) }) };
   if (b.action === 'ai_test') {

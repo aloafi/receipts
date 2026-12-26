@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
 import { gaps } from '@/lib/gaps';
-import { counted, duplicates, receiptsWord } from '@/lib/stats';
+import { counted, duplicates, inside, range, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
 import type { Account, All, Item, PendingFile, Prefs, Project, Statement } from '@/lib/types';
-import { analyze, type Filter } from '@/lib/view';
+import { analyze, matches, type Filter } from '@/lib/view';
 import { yearly } from '@/lib/year';
 import Ask from './Ask';
 import Dashboard, { firstFilter } from './Dashboard';
@@ -111,7 +111,9 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const liveIds = new Set(up.jobs.filter((j) => LIVE.includes(j.step)).map((j) => j.id));
   const stuck = data.files.filter((x) => x.status !== 'uploading' && !liveIds.has(x.id));
   const asks = new Map(data.statements.filter((s) => s.active && s.status === 'returned').flatMap((s) => s.marks.map((m) => [m.id, `${s.reply_name}: ${m.text}`] as const)));
-  const review = items.filter((i) => asks.has(i.id) || i.review || i.amount === null || !i.spent_on || dups.has(i.id)).length + stuck.length;
+  // التنقل بين الفواتير من داخل التفاصيل: اللي تحتاج نظرة مع بعض، والباقي بترتيب القائمة ونفس الفترة
+  const flagged = (i: Item) => asks.has(i.id) || !!i.review || i.amount === null || !i.spent_on || dups.has(i.id);
+  const review = items.filter((i) => flagged(i)).length + stuck.length;
   const setAccount = (p: Partial<Account>) => setData((d) => d && { ...d, account: { ...d.account, ...p } });
   const setPrefs = async (p: Prefs) => { const prefs = { ...account.prefs, ...p }; await api('settings', 'POST', { action: 'prefs', ...prefs }); setAccount({ prefs }); };
   const gone = (ids: Set<string>) => {
@@ -120,6 +122,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   };
   const setStatements = (statements: Statement[]) => setData((d) => d && { ...d, statements });
   const fresh = data.statements.filter((s) => s.active && s.status !== 'sent' && !s.acked).length;
+  const near = !sheet?.id ? [] : (() => { const me = items.find((i) => i.id === sheet.id); if (!me) return []; const r = range(f.preset, today, f.custom), l = flagged(me) ? items.filter(flagged) : items.filter((i) => !flagged(i) && matches(i, f) && inside(i, r)).sort((a, b) => b.spent_on!.localeCompare(a.spent_on!)); return l.includes(me) ? l : []; })();
   const retry = (l: PendingFile[]) => { resume(l); go('upload'); };
   const title = { home: 'الملخص', upload: 'رفع الفواتير', list: 'الفواتير', settings: 'الإعدادات' }[tab];
 
@@ -147,7 +150,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {tab === 'list' && <List asks={asks} projects={projects} items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
         onItems={addItems} onGone={gone}
         onManual={(x) => setSheet({ file_id: x.id, title: x.note })} onRetry={retry} onFileGone={(id) => setData({ ...data, files: data.files.filter((x) => x.id !== id) })} />}
-      {tab === 'settings' && <Settings onTrash={() => setBox('trash')} onLog={() => setBox('log')} a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
+      {tab === 'settings' && <Settings count={items.length} backup={async (step) => { const { account: { share: _, ...acc }, ...rest } = data, r = await (await import('@/lib/zip')).exportZip(items, { from: null, to: null }, today, step, { saved_at: new Date().toISOString(), account: acc, ...rest, statements: data.statements.map(({ token: __, ...s }) => s) }); if (!r.missing) await setPrefs({ saved: today }).catch(() => {}); return r; }} onTrash={() => setBox('trash')} onLog={() => setBox('log')} a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
         onLogout={async () => { await api('auth', 'POST', { action: 'logout' }).catch(() => {}); setData(null); setF(null); go('home'); setState('gate'); }} />}
 
       <nav className="tabs">
@@ -165,7 +168,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {show && view && <Present v={view} company={account.company} onClose={endShow} />}
       {p.on && (p.year ? <YearReport y={yearly(items.filter(counted), p.year, today, account.budget)} company={account.company} today={today} /> : view && <Report v={view} company={account.company} today={today} />)}
 
-      {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} ask={sheet.id ? asks.get(sheet.id) : undefined} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} projects={projects} onClose={() => setSheet(null)}
+      {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} ask={sheet.id ? asks.get(sheet.id) : undefined} near={near} go={setSheet} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} projects={projects} onClose={() => setSheet(null)}
         onSaved={(i) => { setData((d) => d && { ...d, projects: withNew(d, [i]), items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}
         onDeleted={(id) => { gone(new Set([id])); setSheet(null); }} />}
     </main>

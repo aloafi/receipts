@@ -12,8 +12,8 @@ const toNumber = (s: string) => {
   return t === '' ? null : Number(t);
 };
 
-export default function Sheet({ item, ask, dup, today, vendors, projects, onClose, onSaved, onDeleted }: {
-  item: Partial<Item>; ask?: string; dup: boolean; today: string; vendors: string[]; projects: string[]; onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
+export default function Sheet({ item, ask, near = [], go, dup, today, vendors, projects, onClose, onSaved, onDeleted }: {
+  item: Partial<Item>; ask?: string; near?: Item[]; go?: (i: Item) => void; dup: boolean; today: string; vendors: string[]; projects: string[]; onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const [d, setD] = useState({ title: item.title ?? '', vendor: item.vendor ?? '', category: item.category ?? 'أخرى', amount: item.amount == null ? '' : String(item.amount), spent_on: item.spent_on ?? (item.id ? '' : today), note: item.note ?? '', project: item.project ?? '', vat: item.vat == null ? '' : String(item.vat) });
@@ -35,6 +35,7 @@ export default function Sheet({ item, ask, dup, today, vendors, projects, onClos
     })();
     return () => { off = true; if (url.startsWith('blob:')) URL.revokeObjectURL(url); };
   }, [item.file_id]);
+  const at = near.findIndex((i) => i.id === item.id), start = useRef(JSON.stringify(d)), dirty = JSON.stringify(d) !== start.current;
   const set = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
 
   const run = async (fn: () => Promise<void>) => {
@@ -57,6 +58,7 @@ export default function Sheet({ item, ask, dup, today, vendors, projects, onClos
     <dialog ref={box} className="sheet" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current?.close(); }}>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <header><h2>{item.id ? 'تفاصيل الفاتورة' : 'فاتورة جديدة'}</h2><button type="button" className="icon" aria-label="إغلاق" onClick={() => box.current?.close()}><I.x /></button></header>
+        {go && near.length > 1 && at >= 0 && <div className="walk"><button type="button" className="icon" aria-label="الفاتورة السابقة" disabled={at === 0 || dirty} onClick={() => go(near[at - 1])}><I.more className="flip" /></button><span>{dirty ? 'احفظ التعديل عشان تنتقل' : <>{at + 1} من {near.length}</>}</span><button type="button" className="icon" aria-label="الفاتورة التالية" disabled={at === near.length - 1 || dirty} onClick={() => go(near[at + 1])}><I.more /></button></div>}
         {ask && <Notice tone="warn">{ask}</Notice>}
         {item.review && <Notice tone="warn">{item.review}</Notice>}
         {dup && <Notice tone="warn" action={<button type="button" className="link" disabled={busy} onClick={() => save({ dup_ok: true })}>مو مكررة</button>}>فيه فاتورة ثانية بنفس الجهة والتاريخ والمبلغ.</Notice>}

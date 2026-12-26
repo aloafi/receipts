@@ -126,6 +126,9 @@ svg { flex: none; }
 
 .gaps li { display: flex; align-items: center; gap: 12px; padding: 8px 0; } .gaps li + li { border-top: 1px solid var(--line); } .gaps .who { flex: 1; font-weight: 700; } .gaps small { display: block; font-weight: 400; }
 
+.walk { display: flex; justify-content: center; align-items: center; gap: 10px; color: var(--soft); margin: -8px 0; min-height: 44px; } .walk .icon:disabled { opacity: .3; }
+.sheet[open]:has(.walk) { animation-duration: .16s; }
+
 /* المشاريع */
 .projects li { padding: 12px 0; } .projects li + li { border-top: 1px solid var(--line); } .projects li > div { display: flex; align-items: center; gap: 12px; } .projects .who { flex: 1; text-align: start; font-weight: 700; min-height: 48px; overflow-wrap: anywhere; } .projects .who small { display: block; font-weight: 400; } .projects .bar { display: block; height: 10px; border-radius: 5px; background: var(--track2); overflow: hidden; margin-top: 4px; } .projects .bar i { display: block; height: 100%; background: var(--blue); border-radius: 5px; } .projects .bar.over i { background: var(--red); } .projects li > p { color: var(--soft); padding-top: 6px; } .projects li > p.bad { color: var(--red); font-weight: 700; }
 .pickers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .pickers button { min-height: 40px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } div.field { display: grid; }
