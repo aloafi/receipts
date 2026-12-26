@@ -15,8 +15,8 @@ export function yearly(all: Counted[], year: string, today: string, budget: numb
     return { key, name, total: g?.total ?? 0, count: g?.count ?? 0, state: key < first ? 'before' as const : key === now && end !== today ? 'now' as const : key > now ? 'next' as const : 'done' as const };
   });
   const quarters = Q.map((name, k) => { const m = months.slice(k * 3, k * 3 + 3); return { name, months: m, total: sum(m.map((x) => ({ amount: x.total }))), count: m.reduce((a, x) => a + x.count, 0), whole: m.every((x) => x.state === 'done') }; });
-  // الشهر الحالي ناقص: يصلح يكون الأعلى إذا تجاوز الكل، وما يصلح يكون الأقل
-  const done = months.filter((m) => m.state === 'done' && m.count > 0), high = done.length > 1 ? months.reduce((a, b) => (b.total > a.total ? b : a)) : null, low = done.length > 1 ? done.reduce((a, b) => (b.total < a.total ? b : a)) : null;
+  // شهر البداية إذا بدأ بعد يوم 5 ناقص، والشهر الحالي ناقص: يصلح يكون الأعلى إذا تجاوز الكل، وما يصلح يكون الأقل
+  const begun = all.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), '9999'), done = months.filter((m) => m.state === 'done' && m.count > 0 && !(m.key === first && +begun.slice(8) > 5)), high = done.length > 1 ? months.reduce((a, b) => (b.total > a.total ? b : a)) : null, low = done.length > 1 ? done.reduce((a, b) => (b.total < a.total ? b : a)) : null;
 
   // المتوقع لنهاية السنة: اللي انصرف + باقي هذا الشهر + معدل آخر الأشهر المكتملة لكل شهر باقي
   const base = baseline(all, today), left = live ? 12 - +today.slice(5, 7) : 0, month = live ? forecast(all, today) : null, spent = months.find((m) => m.key === now)?.total ?? 0;

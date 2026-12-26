@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answer, bands, drivers, fixed, forecast, insights, pace, unusual, type Question } from '../lib/insights';
+import { answer, bands, drivers, fixed, forecast, insights, pace, unusual, usual, type Question } from '../lib/insights';
 import { baseline, monthly, side, whatIf } from '../lib/plan';
 import { addDays, sum, weekday, type Counted } from '../lib/stats';
 
 const T = '2026-12-26';
 let k = 0;
 const it = (spent_on: string, amount: number, vendor = 'أوبر'): Counted => ({ id: `i${++k}`, title: '', vendor, category: 'مواصلات', amount, spent_on, review: null });
+
+test('الشهر الماضي الشاذ: المقارنة بالمعدل، وما تطلع إذا كان عادي', () => {
+  const mk = (m: string, a: number): Counted[] => [1, 2, 3, 4].map((d) => ({ id: `${m}${d}`, title: 'x', vendor: 'v', category: 'c', amount: a / 4, spent_on: `${m}-0${d}`, review: null }));
+  const l = [...mk('2026-08', 100), ...mk('2026-09', 100), ...mk('2026-10', 100), ...mk('2026-11', 10), ...mk('2026-12', 124)], r = { from: '2026-12-01', to: '2026-12-31' };
+  assert.equal(usual(l, r, '2026-12-20')!.total, 77.5);
+  const say = (x: Counted[]) => insights({ list: x.filter((i) => i.spent_on >= '2026-12'), before: x.filter((i) => i.spent_on.startsWith('2026-11')), all: x, r, today: '2026-12-20', budget: null, current: true, prevLabel: '' }).find((i) => i.id === 'usual')?.text;
+  assert.match(say(l)!, /أقل من المعتاد.*أغسطس إلى نوفمبر.*أكثر منه بـ 60%/);
+  assert.equal(say([...l.filter((i) => !i.spent_on.startsWith('2026-11')), ...mk('2026-11', 100)]), undefined);
+});
 
 test('تفسير الفرق يطابق الفرق بالضبط', () => {
   const now = [it(T, 30), it(T, 40), it(T, 35.5)], was = [it(T, 20), it(T, 25)];

@@ -1,4 +1,4 @@
-import { addDays, addMonths, counted, dateText, DAYS, daysBetween, group, inside, MONTHS, receiptsWord, round, sum, weekday, type Counted, type Range } from './stats';
+import { addDays, addMonths, counted, dateText, DAYS, daysBetween, group, inside, monthKey, MONTHS, receiptsWord, round, sum, weekday, type Counted, type Range } from './stats';
 import type { Item } from './types';
 
 /** كل جملة هنا محسوبة بمعادلة من الفواتير نفسها، مو من الذكاء الاصطناعي */
@@ -52,6 +52,21 @@ export function fixed(all: Counted[]) {
   });
 }
 
+/** معدل نفس الأيام في آخر الأشهر المكتملة (حتى 6)، بدون شهر البداية الناقص */
+export function usual(all: Counted[], r: Range, today: string) {
+  const key = monthKey(r);
+  if (!key) return null;
+  const begun = all.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), '9999'), day = +(r.to! < today ? r.to! : today).slice(8), l: { key: string; total: number }[] = [];
+  for (let k = 1; k <= 6; k++) {
+    const m = addMonths(`${key}-01`, -k).slice(0, 7);
+    if (m < begun.slice(0, 7) || (m === begun.slice(0, 7) && +begun.slice(8) > 5)) break;
+    l.push({ key: m, total: sum(all.filter((i) => i.spent_on.startsWith(m) && +i.spent_on.slice(8) <= day)) });
+  }
+  if (l.length < 3) return null;
+  const total = l.reduce((a, x) => a + x.total, 0) / l.length, nm = (k: string) => MONTHS[+k.slice(5) - 1];
+  return total > 0 ? { total, names: `${nm(l[l.length - 1].key)} إلى ${nm(l[0].key)}` } : null;
+}
+
 export function insights(o: { list: Counted[]; before: Counted[]; all: Counted[]; r: Range; today: string; budget: number | null; current: boolean; prevLabel: string }): Insight[] {
   const { list, before, all, today, budget } = o, out: Insight[] = [];
   const n = list.length, total = sum(list);
@@ -65,6 +80,13 @@ export function insights(o: { list: Counted[]; before: Counted[]; all: Counted[]
     const main = vol ? count : price, side = vol ? price : count;
     const minor = Math.min(Math.abs(d.volume), Math.abs(d.price)) < Math.abs(d.diff) * 0.1;
     out.push({ id: 'why', tone: more ? 'up' : 'down', text: `الصرف ${more ? 'زاد' : 'نزل'} ${riyal(Math.abs(d.diff))} ${o.prevLabel}. السبب الأكبر إن ${main}${minor ? '' : same ? `، وكمان ${side}` : `، مع إن ${side}`}.` });
+  }
+
+  // الشهر الماضي غير معتاد؟ النسبة عنه تخدع، فنعطي المقارنة بالمعدل
+  const u = usual(all, o.r, today);
+  if (u && before.length && Math.abs(sum(before) - u.total) > u.total * 0.35) {
+    const p = Math.round(((total - u.total) / u.total) * 100);
+    out.push({ id: 'usual', tone: 'watch', text: `انتبه، الشهر اللي قبله كان ${sum(before) < u.total ? 'أقل' : 'أعلى'} من المعتاد. معدل ${u.names} لنفس الأيام ${riyal(u.total)}، والصرف الحين ${Math.abs(p) < 5 ? 'قريب منه' : `${p > 0 ? 'أكثر' : 'أقل'} منه بـ ${Math.abs(p)}%`}.` });
   }
 
   if (o.current && budget) {
