@@ -16,7 +16,10 @@
 
 ```bash
 npm install
-npm test
+npm test                     # الحسابات والقاعدة
+python3 dev/e2e.py out        # الرحلة كاملة (يحتاج الخوادم الوهمية تحت)
+python3 dev/chaos.py          # نت متقطع وتحديث الصفحة بنص الرفع
+python3 dev/stress.py out     # 4000 فاتورة وسهولة الوصول
 node dev/mock-supabase.mjs &
 node dev/mock-ai.mjs &
 SUPABASE_URL=http://localhost:54321 AI_MOCK_URL=http://localhost:54322 AI_API_KEY=AIzaLocalMockKey0000 npm run dev

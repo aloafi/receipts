@@ -155,6 +155,13 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
     pump.current();
   }, []);
 
+  // رجع النت: نكمل اللي وقف بدون ما تضغط شي
+  useEffect(() => {
+    const h = () => { if (jobs.current.some((j) => j.step === 'hold' || (j.step === 'fail' && j.file))) setTimeout(retry, 800); };
+    addEventListener('online', h);
+    return () => removeEventListener('online', h);
+  }, [retry]);
+
   const clear = useCallback(() => { jobs.current = jobs.current.filter((j) => LIVE.includes(j.step)); bump((n) => n + 1); }, []);
 
   const live = jobs.current.some((j) => LIVE.includes(j.step));
