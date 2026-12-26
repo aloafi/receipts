@@ -6,12 +6,14 @@
 - **البيانات:** Supabase، مخطط `receipts` المستقل وحاوية تخزين خاصة. ملف القاعدة: `supabase/`، بالترتيب.
 - **الحماية:** الجداول مقفلة، والوصول عن طريق دوال `rcpt_*` فقط، وكل دالة تتحقق من رمز الجلسة. مفتاح الذكاء الاصطناعي متغير بيئة في Vercel باسم `AI_API_KEY`، وينقرأ من الخادم فقط.
 - **الذكاء الاصطناعي:** يتعرف على نوع المفتاح تلقائياً (Gemini, OpenAI, Claude, OpenRouter, Vercel AI Gateway).
-
 - **الأرقام:** كل أرقام الملخص والتقرير والنص تطلع من `lib/view.ts`، والملاحظات والتوقع محسوبة في `lib/insights.ts` بمعادلات، مو من الذكاء الاصطناعي.
+- **اللوحة:** `components/Exec.tsx` (الرقم والحكم والمؤشرات والأشهر). الحكم والسبب من `lib/verdict.ts`، والمقارنة بمعدل الأشهر المكتملة السابقة (3 إلى 6) لين نفس اليوم. «ينتظر قرارك» تنبني في `decide()` داخل `App.tsx`.
+- **المشاريع:** وسم على الفاتورة وميزانية لكل مشروع، `components/Projects.tsx`.
 - **الكشوف:** `rcpt_stmt_*` تحفظ نسخة ثابتة من فواتير الشهر، والمدير يعتمدها أو يرجعها من رابط `/s/<token>`. أصول الفواتير تنفتح له فقط إذا أذن المالك.
 - **الحذف:** أي حذف يروح لجدول `trash` ويبقى 30 يوم. ملف داخل كشف مرسل يبقى محفوظ حتى بعد الحذف النهائي. وكل تعديل ينكتب في `log` من القاعدة نفسها.
 - **السنة والأيام الناقصة:** `lib/year.ts` و`lib/gaps.ts`. الأيام الناقصة تنبيه للمالك فقط، وما تظهر في رابط المدير ولا الكشف.
 - **الأصول في PDF واحد:** `lib/bundle.ts` يجمعها في المتصفح، وترقيمها نفس ترقيم التقرير.
+- **التحديث التلقائي:** `/api/data` يرجع رقم النسخة، والصفحة المفتوحة على نسخة أقدم تحدّث نفسها إذا كانت فاضية، أو تعرض زر «حدّث».
 - **المطابقة:** `lib/verify.ts` يقارن المبلغ برمز الفاتورة الضريبية (ZATCA) أو بنص ملف PDF، بدون ذكاء اصطناعي.
 
 ## التجربة محلياً
@@ -20,13 +22,20 @@
 
 ```bash
 npm install
-npm test                     # الحسابات والقاعدة
-python3 dev/e2e.py out        # الرحلة كاملة (يحتاج الخوادم الوهمية تحت)
+npm test                      # الحسابات والقاعدة
+npm run dev                   # بعد ضبط المتغيرات تحت
+
+node dev/mock-supabase.mjs &  # قاعدة وهمية على 54321
+node dev/mock-ai.mjs &        # ذكاء اصطناعي وهمي على 54322
+export SUPABASE_URL=http://localhost:54321 AI_MOCK_URL=http://localhost:54322 AI_API_KEY=AIzaLocalMockKey0000 INSECURE_COOKIE=1
+# الموقع: http://localhost:3000/#setup=dev-setup-code
+```
+
+فحوصات المتصفح تشتغل على نسخة مبنية (`npx next build` مع نفس `SUPABASE_URL`، لأن سياسة CSP تنكتب وقت البناء) ومنفذ 3101:
+
+```bash
+python3 dev/e2e.py out        # الرحلة كاملة
 python3 dev/chaos.py          # نت متقطع وتحديث الصفحة بنص الرفع
-python3 dev/stress.py out     # 4000 فاتورة وسهولة الوصول
-python3 dev/look.py out       # صور كل الشاشات على 4 مقاسات، فاتح وداكن
-node dev/mock-supabase.mjs &
-node dev/mock-ai.mjs &
-SUPABASE_URL=http://localhost:54321 AI_MOCK_URL=http://localhost:54322 AI_API_KEY=AIzaLocalMockKey0000 npm run dev
-# ثم افتح http://localhost:3000/#setup=dev-setup-code
+python3 dev/stress.py out     # 4000 فاتورة
+python3 dev/look.py out       # كل الشاشات على 4 مقاسات، فاتح وداكن، وسهولة الوصول
 ```

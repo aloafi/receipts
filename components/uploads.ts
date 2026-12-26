@@ -35,7 +35,7 @@ const SEND = 4, READ = 3;
 
 /** يطابق مبلغ كل فاتورة مع دليل من ملفها، ويرجّع الفواتير بعد التحديث.
  *  اختلاف النص ما ينكتب هنا: يرجع في later، لأن بعض ملفات PDF نصها الداخلي مشوّه وما نبي ننبه غلط */
-export async function checkItems(items: Item[], e: Evidence) {
+async function checkItems(items: Item[], e: Evidence) {
   const out: Item[] = [], later: { i: Item; review: string }[] = [];
   for (const i of items) {
     const j = judge(i, e, items.length === 1);

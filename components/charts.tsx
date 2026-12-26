@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addDays, compact, dateText, DAYS, daysBetween, MONTHS, receiptsWord, round, weekday, type Bucket, type Counted } from '@/lib/stats';
 import { Riyal } from './ui';
 
-export function niceMax(v: number) {
+function niceMax(v: number) {
   if (v <= 0) return 4;
   const p = 10 ** Math.floor(Math.log10(v / 4));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p * 4 >= v) return m * p * 4;

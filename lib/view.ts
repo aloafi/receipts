@@ -15,7 +15,7 @@ export function toMonth(f: Filter, key: string, today: string): Filter {
   return { ...f, preset: 'custom', custom: { from: `${key}-01`, to: addDays(addMonths(`${key}-01`, 1), -1) } };
 }
 
-export function periodLabel(f: Filter, r: Range, today: string, list: Counted[]) {
+function periodLabel(f: Filter, r: Range, today: string, list: Counted[]) {
   if (monthKey(r) && r.from) return `${MONTHS[+r.from.slice(5, 7) - 1]} ${r.from.slice(0, 4)}`;
   if (f.preset === 'year') return `سنة ${today.slice(0, 4)}`;
   if (r.from && r.to) return r.from === r.to ? dateText(r.from) : `${dateText(r.from)} إلى ${dateText(r.to)}`;
@@ -109,4 +109,3 @@ export function summaryText(v: View, company: string, link: string | null) {
   ];
   return l.filter((x, i) => x !== '' || i === 2).join('\n');
 }
-export { receiptsWord };

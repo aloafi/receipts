@@ -23,7 +23,7 @@ with sync_playwright() as p:
     # بدون مفتاح: تنحفظ وتنتظر، وبعد المفتاح تنقرأ لحالها ثم نطابقها
     nav(1); g.get_by_test_id('files').set_input_files(uber[:10]); g.get_by_role('button', name='ارفع 10 فواتير').click(); expect(g.get_by_role('button', name='حط مفتاح')).to_be_visible(timeout=30000); expect(g.locator('.percent')).to_contain_text('0%')
     g.goto(B); nav(1); expect(g.get_by_text('خلصنا', exact=True)).to_be_visible(timeout=30000); nav(0)
-    expect(g.get_by_text('طابقنا 10 ملف')).to_be_visible(timeout=60000); ok('مطابقة القديم', g.locator('.quiet-line').inner_text().replace('\n', ' '))
+    expect(g.get_by_text('مبلغها مطابق للملف الأصلي')).to_be_visible(timeout=60000); ok('مطابقة القديم', g.locator('.quiet-line').inner_text().replace('\n', ' '))
     v = {round(i['amount'], 2): i['verified'] for i in data()['items']}; assert v[round(truth[8][0], 2)] is None and v[round(truth[9][0], 2)] is None, v; assert v[round(truth[0][0], 2)] == 'qr' and v[round(truth[1][0], 2)] == 'text'
     # الباقي دفعة وحدة
     nav(1); g.get_by_test_id('files').set_input_files(uber); g.get_by_role('button', name=re.compile('ارفع 110')).click(); t = time.time(); seen = []

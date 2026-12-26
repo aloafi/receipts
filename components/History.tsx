@@ -11,7 +11,7 @@ const NAME: Record<string, string> = { amount: 'المبلغ', spent_on: 'الت
 const val = (k: string, v: unknown) => (v === null || v === '' ? 'فاضي' : k === 'amount' ? `${money(Number(v))} ريال` : k === 'spent_on' ? dateText(String(v)) : String(v));
 const time = (t: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
 
-export function changes(d: Record<string, unknown>) {
+function changes(d: Record<string, unknown>) {
   return Object.keys(NAME).filter((k) => Array.isArray(d[k])).map((k) => { const [a, b] = d[k] as unknown[]; return `${NAME[k]} من ${val(k, a)} إلى ${val(k, b)}`; });
 }
 // التعديل الجماعي يصير في لحظة وحدة: سطر واحد بدل عشرات الأسطر
