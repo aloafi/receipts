@@ -72,21 +72,6 @@ export default function Settings({ a, set, onAi, onLogout, onTrash, onLog, backu
         <Msg k="name" />
       </section>
 
-      <section id="ai" className="paper">
-        <h2>مفتاح الذكاء الاصطناعي</h2>
-        {a.ai ? (
-          <div className="state"><I.ok /><p>المفتاح واصل من Vercel<small><bdi>{NAMES[a.provider ?? ''] ?? a.provider}</bdi></small></p><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>{busy === 'ai' ? 'نجرّبه...' : 'جرّب المفتاح'}</button></div>
-        ) : <>
-          <ol className="steps">
-            <li>افتح إعدادات Vercel من الزر تحت.</li>
-            <li>في خانة Key اكتب <bdi>AI_API_KEY</bdi> وفي Value الصق مفتاحك، ثم Save.</li>
-            <li>اضغط Redeploy عشان يوصل المفتاح للموقع.</li>
-          </ol>
-          <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
-        </>}
-        <Msg k="ai" />
-      </section>
-
       <section className="paper">
         <h2>نسخة احتياطية</h2>
         <p>ملف واحد فيه كل أصول فواتيرك وجدول Excel والبيانات كاملة. احفظه في جهازك أو سحابتك مرة كل شهر.{a.prefs?.saved ? ` آخر نسخة ${dateText(a.prefs.saved)}.` : ''}</p>
@@ -123,6 +108,20 @@ export default function Settings({ a, set, onAi, onLogout, onTrash, onLog, backu
           <button className="btn quiet" disabled={!pw.old || !pw.password || busy === 'pw'}>غيّرها</button>
         </form>
         <Msg k="pw" />
+      </section>
+      <section id="ai" className="paper">
+        <h2>مفتاح الذكاء الاصطناعي</h2>
+        {a.ai ? (
+          <div className="state"><I.ok /><p>المفتاح واصل من Vercel<small><bdi>{NAMES[a.provider ?? ''] ?? a.provider}</bdi></small></p><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>{busy === 'ai' ? 'نجرّبه...' : 'جرّب المفتاح'}</button></div>
+        ) : <>
+          <ol className="steps">
+            <li>افتح إعدادات Vercel من الزر تحت.</li>
+            <li>في خانة Key اكتب <bdi>AI_API_KEY</bdi> وفي Value الصق مفتاحك، ثم Save.</li>
+            <li>اضغط Redeploy عشان يوصل المفتاح للموقع.</li>
+          </ol>
+          <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
+        </>}
+        <Msg k="ai" />
       </section>
       <button className="link out" onClick={onLogout}>تسجيل خروج</button>
     </div>

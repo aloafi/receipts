@@ -60,7 +60,7 @@ export default function List({ asks, projects, items, files, dups, today, f, set
         left -= rows.length;
         return rows.length > 0 && (
           <section key={m.name} className="month">
-            <header>{sel && <button className="link" onClick={() => { const ids = m.items.map((x) => x.i.id), all = ids.every((i) => sel.has(i)); flip(ids, !all); }}>{m.items.every((x) => sel.has(x.i.id)) ? 'شيل الكل' : 'حدد الكل'}</button>}<h2>{MONTHS[+m.name.slice(5) - 1]} {m.name.slice(0, 4)}</h2><p>{receiptsWord(m.count)}، <Riyal n={sum(m.items)} /></p></header>
+            <header>{sel && <button className="link" onClick={() => { const ids = m.items.map((x) => x.i.id), all = ids.every((i) => sel.has(i)); flip(ids, !all); }}>{m.items.every((x) => sel.has(x.i.id)) ? 'شيل الكل' : 'حدد الكل'}</button>}{months.length > 1 && <h2>{MONTHS[+m.name.slice(5) - 1]} {m.name.slice(0, 4)}</h2>}<p>{receiptsWord(m.count)}، <Riyal n={sum(m.items)} /></p></header>
             <ul className="rows">{rows.map((i) => <Row key={i.id} i={i} onItem={onItem} check={sel ? { on: sel.has(i.id), set: () => flip([i.id], !sel.has(i.id)) } : undefined} />)}</ul>
           </section>
         );
