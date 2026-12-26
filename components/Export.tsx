@@ -8,7 +8,7 @@ import { Dialog, I } from './ui';
 export default function Export({ v, items, company, today, link, print, files, onClose }: { v: View; items: Item[]; company: string; today: string; link: string | null; print: () => void; files: boolean; onClose: () => void }) {
   const [text, setText] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  const [pct, setPct] = useState<number | null>(null);
+  const [pct, setPct] = useState<number | null>(null), [kind, setKind] = useState<'zip' | 'pdf'>('zip');
   const scoped = new Set(v.list.map((i) => i.id)), list = items.filter((i) => scoped.has(i.id));
   const has = list.filter((i) => i.file_id).length;
   const Option = ({ icon, title, note, go, off }: { icon: ReactNode; title: string; note: string; go: () => void; off?: boolean }) => <li><button className="option" onClick={go} disabled={off}>{icon}<span>{title}<small>{note}</small></span><I.more /></button></li>;
@@ -30,8 +30,10 @@ export default function Export({ v, items, company, today, link, print, files, o
         <Option icon={<I.pdf />} title="تقرير PDF" note="تقرير رسمي للمدير مع كشف كل الفواتير" go={print} />
         <Option icon={<I.chat />} title="ملخص نصي" note="جاهز لواتساب أو الإيميل، وتقدر تعدله" go={() => { setMsg(''); setText(summaryText(v, company, link)); }} />
         <Option icon={<I.sheet />} title="ملف Excel" note="كل الفواتير والمتوسطات" go={async () => { const [{ workbook }, { save }] = await Promise.all([import('@/lib/excel'), import('@/lib/zip')]); save(await workbook(list, v.r, today), `فواتير ${today}.xlsx`); }} />
-        {files && <Option icon={<I.zip />} title={pct === null ? 'أصول الفواتير ZIP' : `نجهز الملفات ${pct}%`} note={has ? `${receiptsWord(has)} بأسماء مرتبة، ومعها Excel` : 'ما فيه ملفات في هذه الفترة'} off={pct !== null || !has}
-          go={async () => { setPct(0); setMsg(''); try { const r = await (await import('@/lib/zip')).exportZip(list, v.r, today, setPct); setMsg(r.missing ? `انحفظ ${r.files} ملف، و${r.missing} ما قدرنا نجيبها` : 'انحفظ الملف'); } catch { setMsg('ما قدرنا نجهز الملف، جرّب مرة ثانية'); } setPct(null); }} />}
+        {files && <Option icon={<I.pdf />} title={pct === null || kind !== 'pdf' ? 'أصول الفواتير في ملف PDF واحد' : `نجهز الملف ${pct}%`} note={has ? 'فهرس ثم كل فاتورة، ورقمها نفس رقمها في التقرير' : 'ما فيه ملفات في هذه الفترة'} off={pct !== null || !has}
+          go={async () => { setKind('pdf'); setPct(0); setMsg(''); try { const r = await (await import('@/lib/bundle')).bundle(list, { company, label: v.label, today }, setPct); setMsg(r.missing ? `انحفظ ${r.files} ملف، و${r.missing} ما قدرنا نضيفها` : 'انحفظ الملف'); } catch (e) { console.warn(e); setMsg('ما قدرنا نجهز الملف، جرّب مرة ثانية'); } setPct(null); }} />}
+        {files && <Option icon={<I.zip />} title={pct === null || kind !== 'zip' ? 'أصول الفواتير ZIP' : `نجهز الملفات ${pct}%`} note={has ? `${receiptsWord(has)} بأسماء مرتبة، ومعها Excel` : 'ما فيه ملفات في هذه الفترة'} off={pct !== null || !has}
+          go={async () => { setKind('zip'); setPct(0); setMsg(''); try { const r = await (await import('@/lib/zip')).exportZip(list, v.r, today, setPct); setMsg(r.missing ? `انحفظ ${r.files} ملف، و${r.missing} ما قدرنا نجيبها` : 'انحفظ الملف'); } catch { setMsg('ما قدرنا نجهز الملف، جرّب مرة ثانية'); } setPct(null); }} />}
       </ul>
       {pct !== null && <progress max={100} value={pct} />}
       {msg && <p className="hint" role="status">{msg}</p>}

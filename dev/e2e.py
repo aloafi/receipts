@@ -79,8 +79,10 @@ with sync_playwright() as p:
     g.get_by_role('button', name='تصدير').click(); g.wait_for_timeout(300); shot('10-export')
     with g.expect_download() as dl: g.get_by_role('button', name=re.compile('ملف Excel')).click()
     dl.value.save_as(OUT + '/x.xlsx')
-    with g.expect_download(timeout=90000) as dl: g.get_by_role('button', name=re.compile('أصول الفواتير')).click()
+    with g.expect_download(timeout=90000) as dl: g.get_by_role('button', name=re.compile('أصول الفواتير ZIP')).click()
     dl.value.save_as(OUT + '/x.zip'); z = zipfile.ZipFile(OUT + '/x.zip'); assert z.testzip() is None; ok('ZIP', (len(z.namelist()), z.namelist()[1:3]))
+    with g.expect_download(timeout=120000) as dl: g.get_by_role('button', name=re.compile('PDF واحد')).click()
+    dl.value.save_as(OUT + '/all.pdf'); expect(g.get_by_text('انحفظ الملف')).to_be_visible(); os.system(f'pdfinfo {OUT}/all.pdf | grep -E "Pages|size"; cd {OUT} && pdftoppm -r 50 -png -f 1 -l 6 all.pdf al && pdftoppm -r 50 -png -f 60 -l 61 all.pdf am'); ok('PDF واحد', os.path.getsize(OUT + '/all.pdf') // 1024)
     g.get_by_role('button', name=re.compile('ملخص نصي')).click(); txt = g.locator('.msg').input_value(); print(txt); shot('11-text'); g.keyboard.press('Escape')
     # القائمة: تعديل جماعي
     nav(2); g.get_by_role('button', name='هذا الشهر', exact=True).click(); shot('12-list'); g.get_by_role('button', name='تحديد').click(); g.get_by_role('button', name='حدد الكل').first.click(); g.wait_for_timeout(200); shot('13-select'); g.locator('.bulk').get_by_role('button', name='الاسم').click(); g.get_by_placeholder('مثال: مشاوير العملاء').fill('مشاوير العملاء'); g.locator('.stack button').click(); expect(g.locator('.bulk')).to_have_count(0)

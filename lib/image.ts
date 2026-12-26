@@ -47,3 +47,10 @@ export async function thumb(f: File): Promise<string | null> {
     return b ? URL.createObjectURL(b) : null;
   } catch { return null; }
 }
+
+/** أي صورة إلى JPEG بمقاس يناسب الطباعة */
+export async function shrinkFor(f: Blob): Promise<ArrayBuffer> {
+  const b = await draw(f, (w, h) => Math.min(1, 1800 / Math.max(w, h)), 0.82);
+  if (!b) throw new Error('image');
+  return b.arrayBuffer();
+}
