@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addDays, compact, dateText, DAYS, daysBetween, MONTHS, receiptsWord, round, weekday, type Bucket, type Counted } from '@/lib/stats';
 import { Riyal } from './ui';
 
@@ -91,10 +91,13 @@ export function Calendar({ list, from, to, today }: { list: Counted[]; from: str
     const m = new Map<string, { total: number; count: number }>();
     for (const i of list) { const d = m.get(i.spent_on) ?? { total: 0, count: 0 }; d.total = Math.round((d.total + i.amount) * 100) / 100; d.count++; m.set(i.spent_on, d); }
     const v = [...m.values()].map((d) => d.total).sort((a, b) => a - b), w: string[] = [];
-    for (let d = addDays(from, -weekday(from)); d <= to && w.length < 120; d = addDays(d, 7)) w.push(d);
+    const start = addDays(to, -52 * 7) > from ? addDays(to, -52 * 7) : from; // الأطول من سنة نعرض آخر سنة منه
+    for (let d = addDays(start, -weekday(start)); d <= to; d = addDays(d, 7)) w.push(d);
     return { by: m, max: v[Math.floor((v.length - 1) * 0.95)] || 1, weeks: w };
   }, [list, from, to]);
-  const one = daysBetween(from, to) <= 31, busy = [...by].sort((a, b) => b[1].total - a[1].total)[0];
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (strip.current) strip.current.scrollLeft = -strip.current.scrollWidth; }, [weeks]);
+  const one = daysBetween(from, to) <= 31, long = weeks.length > 52, busy = [...by].sort((a, b) => b[1].total - a[1].total)[0];
   const cur = on ? { d: on, ...(by.get(on) ?? { total: 0, count: 0 }) } : { d: busy[0], ...busy[1] };
   const cell = (d: string) => {
     if (d < from || d > to) return <i key={d} className="off" />;
@@ -103,7 +106,7 @@ export function Calendar({ list, from, to, today }: { list: Counted[]; from: str
   };
   return (
     <section className="chart">
-      <header><h2>تقويم الصرف</h2><p className="readout" aria-live="polite"><b><Riyal n={cur.total} /></b><span>{on ? '' : 'الأعلى: '}{DAYS[weekday(cur.d)]} {dateText(cur.d)}{cur.count ? `، ${receiptsWord(cur.count)}` : ''}</span></p></header>
+      <header><h2>تقويم الصرف{long ? ' آخر سنة' : ''}</h2><p className="readout" aria-live="polite"><b><Riyal n={cur.total} /></b><span>{on ? '' : 'الأعلى: '}{DAYS[weekday(cur.d)]} {dateText(cur.d)}{cur.count ? `، ${receiptsWord(cur.count)}` : ''}</span></p></header>
       {one ? (
         <div className="month-grid" onPointerLeave={() => setOn(null)}>
           {DAYS.map((d) => <small key={d}>{d.replace('ال', '')}</small>)}
@@ -112,7 +115,7 @@ export function Calendar({ list, from, to, today }: { list: Counted[]; from: str
       ) : (
         <div className="heat" onPointerLeave={() => setOn(null)}>
           <div className="heat-days" aria-hidden><small />{DAYS.map((d, k) => <small key={d}>{k % 2 === 0 ? d.replace('ال', '') : ''}</small>)}</div>
-          <div className="heat-in" style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(12px, 26px))` }}>
+          <div ref={strip} className="heat-in" style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(12px, 26px))` }}>
             {weeks.map((w, n) => { const m = addDays(w, 6).slice(5, 7), first = n === 0 ? weeks.length < 4 || addDays(weeks[3] ?? w, 6).slice(5, 7) === m : addDays(weeks[n - 1], 6).slice(5, 7) !== m; return <div key={w}><small>{first ? MONTHS[+m - 1] : ''}</small>{Array.from({ length: 7 }, (_, k) => cell(addDays(w, k)))}</div>; })}
           </div>
         </div>

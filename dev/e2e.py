@@ -38,6 +38,7 @@ with sync_playwright() as p:
         g.wait_for_timeout(500)
     st = {k: sum(1 for i in d if i['verified'] == k) for k in ('qr', 'text', None)}; ok('المطابقة', st); assert st == {'qr': 54, 'text': 54, None: 2}, st
     assert sorted((round(i['amount'], 2), i['spent_on']) for i in d) == sorted((round(a, 2), s) for a, s in truth); ok('كل المبالغ والتواريخ مثل الملفات')
+    g.evaluate("document.documentElement.dataset.theme='dark'"); nav(0); g.wait_for_timeout(300); full('22-dark'); nav(1); shot('23-dark-up'); nav(0); g.evaluate("delete document.documentElement.dataset.theme")
     nav(0); shot('01-uber'); full('02-uber-full'); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(800); full('03-uber-all')
     assert digits(g.locator('.total').inner_text()) == str(round(sum(a for a, _ in truth))); ok('المجموع', g.locator('.total').inner_text())
     # طول كل عمود لازم يطابق رقمه، في كل الرسوم

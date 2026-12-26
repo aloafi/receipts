@@ -48,7 +48,7 @@ const ICON = { up: I.rise, down: I.fall, watch: I.eye, fact: I.note };
 
 function Stat({ name, children, now, was, spark }: { name: string; children: ReactNode; now?: number; was?: number | null; spark?: { values: number[]; label: string } | null }) {
   const d = now !== undefined && was ? ((now - was) / was) * 100 : null;
-  return <div className={spark ? 'has-spark' : ''}><dt>{name}</dt><dd>{children}</dd>{spark && <Spark {...spark} />}{d !== null && Math.abs(d) >= 1 && <small>{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></small>}</div>;
+  return <div className={spark ? 'has-spark' : ''}><dt>{name}</dt><dd>{children}</dd>{spark && <dd className="trail"><Spark {...spark} /></dd>}{d !== null && Math.abs(d) >= 1 && <dd className="was">{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></dd>}</div>;
 }
 
 export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask }: {
@@ -103,7 +103,7 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
         {v.line && <Pace line={v.line} forecast={v.forecast} nowName={names[0]} wasName={names[1]} />}
         {v.list.length > 0 && (
           <dl className="stats">
-            <Stat name="الفواتير" now={v.list.length} was={v.before.length || null} spark={trail('count', 'عدد الفواتير')}><bdi>{v.list.length}</bdi></Stat>
+            <Stat name="الفواتير" now={v.list.length} was={v.before.length || null} spark={trail('count', 'عدد الفواتير')}><bdi>{round(v.list.length)}</bdi></Stat>
             <Stat name="متوسط الفاتورة" now={v.avg.receipt} was={v.prevAvg} spark={trail('avg', 'متوسط الفاتورة')}><Riyal n={v.avg.receipt} /></Stat>
             {v.avg.months > 1 ? <Stat name="المتوسط الشهري" spark={trail('total', 'الصرف')}><Riyal n={v.avg.month} /></Stat> : <Stat name="المتوسط اليومي"><Riyal n={v.avg.day} /></Stat>}
             {v.vat.count > 0 ? <Stat name={v.vat.count === v.list.length ? 'منها ضريبة' : `ضريبة ${receiptsWord(v.vat.count)}`}><Riyal n={v.vat.total} /></Stat> : <Stat name="أعلى فاتورة"><Riyal n={v.top[0].amount} /></Stat>}

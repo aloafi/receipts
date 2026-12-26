@@ -10,6 +10,7 @@ const VERCEL = 'https://vercel.com/draloafi-7579s-projects/receipts/settings/env
 
 export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: (p: Partial<Account>) => void; onAi: () => void; onLogout: () => void }) {
   const [name, setName] = useState(a.company);
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? '');
   const [budget, setBudget] = useState(a.budget ? String(a.budget) : '');
   const [pw, setPw] = useState({ old: '', password: '' });
   const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
@@ -82,6 +83,15 @@ export default function Settings({ a, set, onAi, onLogout }: { a: Account; set: 
           <div className="pair"><a className="btn main" href={VERCEL} target="_blank" rel="noreferrer">افتح Vercel</a><button className="btn quiet" disabled={busy === 'ai'} onClick={test}>تأكد إنه وصل</button></div>
         </>}
         <Msg k="ai" />
+      </section>
+
+      <section className="paper">
+        <h2>المظهر</h2>
+        <div className="seg theme" role="group" aria-label="المظهر">{([['', 'حسب الجوال'], ['light', 'فاتح'], ['dark', 'داكن']] as const).map(([k, n]) => <button key={k} aria-pressed={theme === k} onClick={() => {
+          setTheme(k);
+          if (k) document.documentElement.dataset.theme = k; else delete document.documentElement.dataset.theme;
+          try { if (k) localStorage.setItem('theme', k); else localStorage.removeItem('theme'); } catch { /* التخزين مقفل: يبقى لهذي الزيارة */ }
+        }}>{n}</button>)}</div>
       </section>
 
       <section className="paper">
