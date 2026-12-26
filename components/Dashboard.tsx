@@ -1,19 +1,22 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { bands, type Insight } from '@/lib/insights';
-import { addDays, addMonths, inside, money, monthKey, MONTHS, PRESETS, range, receiptsWord, round, sum, type Bucket } from '@/lib/stats';
+import { addDays, addMonths, counted, inside, money, monthKey, MONTHS, PRESETS, range, receiptsWord, round, sum, type Bucket } from '@/lib/stats';
 import type { Item, Project } from '@/lib/types';
 import { analyze, toMonth, type Dim, type Filter } from '@/lib/view';
 import { baseline, monthly } from '@/lib/plan';
 import { Calendar, Columns, Pace, Spark } from './charts';
 import { Budget, Compare, WhatIf } from './Decide';
 import { Projects } from './Projects';
+import { Year } from './Year';
 import { Dialog, I, Riyal, Row, useCount } from './ui';
 
 export const firstFilter = (items: Item[], today: string): Filter => {
   const custom = { from: null, to: null };
   const has = items.some((i) => i.amount !== null && inside(i, range('month', today, custom)));
-  return { preset: has || !items.length ? 'month' : 'all', custom, category: null, vendor: null, project: null };
+  // أول أيام الشهر قبل أي فاتورة: الشهر الماضي أفيد من صفحة فاضية
+  const last = !has && items.some((i) => i.amount !== null && inside(i, range('last', today, custom)));
+  return { preset: has || !items.length ? 'month' : last ? 'last' : 'all', custom, category: null, vendor: null, project: null };
 };
 
 export function Periods({ f, set }: { f: Filter; set: (f: Filter) => void }) {
@@ -54,13 +57,13 @@ function Stat({ name, children, now, was, spark }: { name: string; children: Rea
   return <div className={spark ? 'has-spark' : ''}><dt>{name}</dt><dd>{children}</dd>{spark && <dd className="trail"><Spark {...spark} /></dd>}{d !== null && Math.abs(d) >= 1 && <dd className="was">{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></dd>}</div>;
 }
 
-export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra, projects, onProject }: {
+export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra, projects, onProject, onYear }: {
   items: Item[]; today: string; company: string; budget: number | null; f: Filter; set: (f: Filter) => void;
-  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; projects: Project[]; onProject?: (b: { name: string; rename: string; budget: number | null }) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
+  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; onYear: (year: string) => void; projects: Project[]; onProject?: (b: { name: string; rename: string; budget: number | null }) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
 }) {
   const v = useMemo(() => analyze(items, f, today, budget), [items, f, today, budget]);
   const [dim, setDim] = useState<Dim['id'] | null>(null);
-  const [part, setPart] = useState<'look' | 'study' | 'decide' | 'extra'>('look');
+  const [part, setPart] = useState<'look' | 'study' | 'decide' | 'year' | 'extra'>('look');
   const [peek, setPeek] = useState<Insight | null>(null);
   const shown = useCount(Math.round(v.total));
   const d = v.dims.find((x) => x.id === dim) ?? v.dims[0];
@@ -70,6 +73,7 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
   const span = v.list.length ? { from: v.r.from ?? v.list.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), today), to: v.r.to ?? v.list.reduce((a, i) => (i.spent_on > a ? i.spent_on : a), '') } : null;
   const left = v.budget ? Math.round((v.budget - v.total) * 100) / 100 : 0;
 
+  const every = useMemo(() => items.filter(counted), [items]);
   const run = useMemo(() => monthly(v.all, today, 6), [v.all, today]);
   const trail = (k: 'count' | 'avg' | 'total', name: string) => (run.length >= 3 ? { values: run.map((p) => p[k]), label: `${name} آخر ${run.length} أشهر: ${run.map((p) => `${p.name} ${round(p[k])}`).join('، ')}` } : null);
   const oldest = useMemo(() => v.all.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), today).slice(0, 7), [v.all, today]);
@@ -89,11 +93,11 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
 
   return (
     <div className="dash">
-      {part !== 'extra' && <Periods f={f} set={set} />}
+      {part !== 'extra' && part !== 'year' && <Periods f={f} set={set} />}
       <div className="views seg" role="group" aria-label="أقسام الملخص">
-        {([['look', 'النظرة'], ['study', 'التحليل'], ['decide', 'القرار'], ...(extra ? [['extra', extra.name] as const] : [])] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => { setPart(k); if (k === 'extra') extra?.open(); }}>{n}{k === 'extra' && extra?.badge ? <b><bdi>{extra.badge}</bdi></b> : null}</button>)}
+        {([['look', 'النظرة'], ['study', 'التحليل'], ['decide', 'القرار'], ['year', 'السنة'], ...(extra ? [['extra', extra.name] as const] : [])] as const).map(([k, n]) => <button key={k} aria-pressed={part === k} onClick={() => { setPart(k); if (k === 'extra') extra?.open(); }}>{n}{k === 'extra' && extra?.badge ? <b><bdi>{extra.badge}</bdi></b> : null}</button>)}
       </div>
-      {part === 'extra' && extra ? extra.el : <>
+      {part === 'extra' && extra ? extra.el : part === 'year' ? <Year all={every} today={today} budget={budget} onItem={onItem} print={onYear} onMonth={(k) => { set(toMonth({ ...f, category: null, vendor: null, project: null }, k, today)); setPart('look'); scrollTo(0, 0); }} /> : <>
       <section className={`hero${look ? '' : ' brief-hero'}`}>
         <div className="hero-main">
           {company && look && <p className="hero-label">{company}</p>}

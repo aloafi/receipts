@@ -8,6 +8,9 @@ import Export from './Export';
 import Present from './Present';
 import { Report, usePrint } from './Report';
 import { I } from './ui';
+import { YearReport } from './Year';
+import { counted } from '@/lib/stats';
+import { yearly } from '@/lib/year';
 
 export default function Manager({ company, budget, items, projects }: { projects: Project[]; company: string; budget: number | null; items: Item[] }) {
   const [today] = useState(now);
@@ -21,10 +24,10 @@ export default function Manager({ company, budget, items, projects }: { projects
   return (
     <main className="page guest">
       <header className="top"><h1>ملخص الصرف</h1><div className="tools"><button className="btn quiet" onClick={() => setShow(true)}><I.play />عرض</button><button className="btn quiet" onClick={() => setOut(true)}><I.share />تصدير</button></div></header>
-      <Dashboard items={items} today={today} company={company} budget={budget} f={f} set={set} projects={projects} />
+      <Dashboard items={items} today={today} company={company} budget={budget} f={f} set={set} projects={projects} onYear={p.print} />
       {out && <Export v={v} items={items} company={company} today={today} link={null} print={p.print} files={false} onClose={() => setOut(false)} />}
       {show && <Present v={v} company={company} onClose={endShow} />}
-      {p.on && <Report v={v} company={company} today={today} />}
+      {p.on && (p.year ? <YearReport y={yearly(items.filter(counted), p.year, today, budget)} company={company} today={today} /> : <Report v={v} company={company} today={today} />)}
     </main>
   );
 }

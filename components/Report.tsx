@@ -42,12 +42,12 @@ export function Report({ v, company, today }: { v: View; company: string; today:
 
 /** يجهز التقرير قبل أي طباعة، سواء من الزر أو من المتصفح */
 export function usePrint() {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(false), [year, setYear] = useState<string | null>(null);
   useEffect(() => {
     const h = () => flushSync(() => setOn(true));
     addEventListener('beforeprint', h);
     return () => removeEventListener('beforeprint', h);
   }, []);
-  const print = () => { flushSync(() => setOn(true)); setTimeout(() => window.print(), 80); };
-  return { on, print };
+  const print = (y?: string) => { flushSync(() => { setOn(true); setYear(typeof y === 'string' ? y : null); }); setTimeout(() => window.print(), 80); };
+  return { on, year, print };
 }

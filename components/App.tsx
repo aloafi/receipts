@@ -1,10 +1,11 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
-import { duplicates, receiptsWord } from '@/lib/stats';
+import { counted, duplicates, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
 import type { Account, All, Item, PendingFile, Project, Statement } from '@/lib/types';
 import { analyze, type Filter } from '@/lib/view';
+import { yearly } from '@/lib/year';
 import Ask from './Ask';
 import Dashboard, { firstFilter } from './Dashboard';
 import Export from './Export';
@@ -17,6 +18,7 @@ import Settings from './Settings';
 import Sheet from './Sheet';
 import Statements from './Statements';
 import { I, Notice } from './ui';
+import { YearReport } from './Year';
 import Upload from './Upload';
 import { LIVE, useUploads, useVerify } from './uploads';
 
@@ -131,7 +133,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {tab === 'home' && live === 0 && (check.state ? <Notice tone="info" action={check.state.done ? <button className="link" onClick={check.hide}>تم</button> : undefined}>{check.state.done ? `طابقنا ${check.state.total} ملف: ${check.state.ok} مطابقة${check.state.bad ? `، و${check.state.bad} تحتاج مراجعة` : ''}${check.state.total - check.state.ok - check.state.bad > 0 ? `، و${check.state.total - check.state.ok - check.state.bad} ما فيها نص ولا رمز نطابق معه` : ''}.` : `نطابق المبالغ مع الملفات الأصلية ${check.state.pct}%`}</Notice>
         : check.todo > 0 && <Notice tone="info" action={<button className="link" onClick={check.start}>طابقها</button>}>{receiptsWord(check.todo)} نقدر نتأكد من مبالغها من الملف الأصلي.</Notice>)}
 
-      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} projects={data.projects} onProject={async (b) => { const r = await api<{ projects?: Project[] }>('projects', 'POST', b); if (!r.projects) throw new Error(); setData((d) => d && { ...d, projects: r.projects!, items: b.rename && b.rename !== b.name ? d.items.map((i) => (i.project === b.name ? { ...i, project: b.rename } : i)) : d.items }); }} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
+      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} projects={data.projects} onYear={p.print} onProject={async (b) => { const r = await api<{ projects?: Project[] }>('projects', 'POST', b); if (!r.projects) throw new Error(); setData((d) => d && { ...d, projects: r.projects!, items: b.rename && b.rename !== b.name ? d.items.map((i) => (i.project === b.name ? { ...i, project: b.rename } : i)) : d.items }); }} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
         extra={{ name: 'الكشوف', badge: fresh ? String(fresh) : undefined, open: () => { if (fresh) api<{ list: Statement[] }>('statements', 'POST', { action: 'ack' }).then((r) => setStatements(r.list)).catch(() => {}); },
           el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} onItem={setSheet} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
@@ -154,7 +156,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {toast && <Toast note={toast} onClose={hush} />}
       {out && view && <Export v={view} items={items} company={account.company} today={today} link={account.share ? `${location.origin}/m/${account.share}` : null} print={p.print} files onClose={() => setOut(false)} />}
       {show && view && <Present v={view} company={account.company} onClose={endShow} />}
-      {p.on && view && <Report v={view} company={account.company} today={today} />}
+      {p.on && (p.year ? <YearReport y={yearly(items.filter(counted), p.year, today, account.budget)} company={account.company} today={today} /> : view && <Report v={view} company={account.company} today={today} />)}
 
       {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} ask={sheet.id ? asks.get(sheet.id) : undefined} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} projects={projects} onClose={() => setSheet(null)}
         onSaved={(i) => { setData((d) => d && { ...d, projects: withNew(d, [i]), items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}
