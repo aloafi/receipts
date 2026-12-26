@@ -12,7 +12,7 @@ const ERR: Record<string, string> = { name: 'اكتب اسمك', reply: 'اكت�
 export default function StatementView({ token, first }: { token: string; first: OpenStatement }) {
   const [d, setD] = useState(first), [ask, setAsk] = useState<'ok' | 'back' | null>(null), [name, setName] = useState(''), [reply, setReply] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [file, setFile] = useState<Item | null>(null);
   const list = d.items as Counted[], call = (b: object) => fetch(`/api/s/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
-  const by = useMemo(() => { const v = group(list, (i) => i.vendor || 'بدون جهة'), c = group(list, (i) => i.category); return v.length > 1 ? v : c.length > 1 ? c : []; }, [list]);
+  const by = useMemo(() => { const v = group(list, (i) => i.vendor || 'بدون جهة'), c = group(list, (i) => i.category); const p = group(list, (i) => i.project || 'بدون مشروع'); return p.length > 1 ? p : v.length > 1 ? v : c.length > 1 ? c : []; }, [list]);
   const ok = list.filter((i) => i.verified).length, diff = d.prev_total ? d.total - d.prev_total : null;
   // نسجّل إن المدير فتحه فعلاً. معاينة الروابط في واتساب ما تشغّل هذا
   useEffect(() => { const t = setTimeout(() => call({ action: 'seen' }).catch(() => {}), 1500); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps

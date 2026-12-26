@@ -30,7 +30,7 @@ export default function Statements({ items, statements, budget, company, today, 
   const done = marks.filter((x) => answers[x.id]?.trim()).length;
   const show = (k: string) => { setOpen(k); setNote(''); setFiles(live.get(k)?.show_files ?? false); setErr(''); setMsg(''); setAgain(false); };
   const run = async (b: object) => { setBusy(true); setErr(''); setMsg(''); try { const r = await api<{ list?: Statement[]; error?: string }>('statements', 'POST', b); if (r.list) { set(r.list); setAgain(false); } else setErr('ما قدرنا نجهز الكشف'); } catch { setErr('ما وصلنا للخادم، جرّب مرة ثانية'); } setBusy(false); };
-  const send = () => run({ action: 'send', month: open, note, files, answers, brief: analyze(items, toMonth({ preset: 'month', custom: { from: null, to: null }, category: null, vendor: null }, open!, today), today, budget).insights.map((i) => i.text) });
+  const send = () => run({ action: 'send', month: open, note, files, answers, brief: analyze(items, toMonth({ preset: 'month', custom: { from: null, to: null }, category: null, vendor: null, project: null }, open!, today), today, budget).insights.map((i) => i.text) });
   const text = s ? `${s.again ? 'نسخة معدّلة من كشف' : 'كشف'} مصاريف ${monthName(s.month)}${company ? ` لـ${company}` : ''}: ${money(s.total)} ريال من ${receiptsWord(s.count)}.\nللمراجعة والاعتماد: ${url(s.token!)}` : '';
   return (
     <section className="statements">

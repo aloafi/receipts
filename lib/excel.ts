@@ -17,11 +17,11 @@ export async function workbook(items: Item[], r: Range, today: string): Promise<
   return write([
     {
       sheet: 'الفواتير', rightToLeft: true, stickyRowsCount: 1,
-      columns: [{ width: 13 }, { width: 30 }, { width: 20 }, { width: 18 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 34 }],
+      columns: [{ width: 13 }, { width: 30 }, { width: 20 }, { width: 18 }, { width: 20 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 34 }],
       data: [
-        ['التاريخ', 'الفاتورة', 'الجهة', 'النوع', 'المبلغ (ريال)', 'منها ضريبة', 'مطابقة الملف', 'ملاحظة'].map(H),
-        ...list.map((i) => [D(i.spent_on), S(i.title), S(i.vendor), S(i.category), N(i.amount), i.vat ? N(i.vat) : null, S(i.verified === 'qr' ? 'رمز الفاتورة' : i.verified === 'text' ? 'نص الملف' : ''), S(i.note ?? '')]),
-        [H('المجموع'), null, null, null, { ...N(sum(list)), fontWeight: 'bold' as const }, null, null, null],
+        ['التاريخ', 'الفاتورة', 'الجهة', 'النوع', 'المشروع', 'المبلغ (ريال)', 'منها ضريبة', 'مطابقة الملف', 'ملاحظة'].map(H),
+        ...list.map((i) => [D(i.spent_on), S(i.title), S(i.vendor), S(i.category), S(i.project ?? ''), N(i.amount), i.vat ? N(i.vat) : null, S(i.verified === 'qr' ? 'رمز الفاتورة' : i.verified === 'text' ? 'نص الملف' : ''), S(i.note ?? '')]),
+        [H('المجموع'), null, null, null, null, { ...N(sum(list)), fontWeight: 'bold' as const }, null, null, null],
       ],
     },
     {
@@ -29,7 +29,7 @@ export async function workbook(items: Item[], r: Range, today: string): Promise<
       data: [
         [H('إجمالي الصرف'), N(sum(list))], [H('عدد الفواتير'), { value: list.length, type: Number }],
         [H('متوسط الفاتورة'), N(avg.receipt)], [H('المتوسط اليومي'), N(avg.day)], [H('المتوسط الشهري'), N(avg.month)], [],
-        ...block('الشهر', (i) => i.spent_on!.slice(0, 7)), ...block('النوع', (i) => i.category), ...block('الجهة', (i) => i.vendor),
+        ...block('الشهر', (i) => i.spent_on!.slice(0, 7)), ...(list.some((i) => i.project) ? block('المشروع', (i) => i.project || 'بدون مشروع') : []), ...block('النوع', (i) => i.category), ...block('الجهة', (i) => i.vendor),
       ],
     },
   ]).toBlob();

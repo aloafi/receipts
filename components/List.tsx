@@ -6,26 +6,27 @@ import type { Item, PendingFile } from '@/lib/types';
 import { CATEGORIES } from '@/lib/types';
 import { matches, type Filter } from '@/lib/view';
 import { Periods } from './Dashboard';
+import { ProjectField } from './Projects';
 import { Dialog, I, Riyal, Row } from './ui';
 
-export default function List({ asks, items, files, dups, today, f, set, onItem, onManual, onRetry, onFileGone, onItems, onGone, ai }: {
-  asks: Map<string, string>; items: Item[]; files: PendingFile[]; dups: Set<string>; today: string; f: Filter; set: (f: Filter) => void;
+export default function List({ asks, projects, items, files, dups, today, f, set, onItem, onManual, onRetry, onFileGone, onItems, onGone, ai }: {
+  asks: Map<string, string>; projects: string[]; items: Item[]; files: PendingFile[]; dups: Set<string>; today: string; f: Filter; set: (f: Filter) => void;
   onItem: (i: Item) => void; onManual: (file: PendingFile) => void; onRetry: (l: PendingFile[]) => void; onFileGone: (id: string) => void; onItems: (l: Item[]) => void; onGone: (ids: Set<string>) => void; ai: boolean;
 }) {
   const [q, setQ] = useState('');
   const [many, setMany] = useState(200);
   const [sel, setSel] = useState<Set<string> | null>(null);
-  const [edit, setEdit] = useState<'title' | 'category' | 'drop' | null>(null);
+  const [edit, setEdit] = useState<'title' | 'category' | 'project' | 'drop' | null>(null);
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState('');
   const flip = (ids: string[], on: boolean) => setSel((s) => { const n = new Set(s); for (const i of ids) if (on) n.add(i); else n.delete(i); return n; });
   const apply = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); setEdit(null); setSel(null); setTitle(''); } catch { alert('ما انحفظ التغيير. تأكد من الاتصال وجرّب مرة ثانية.'); } setBusy(false); };
-  const change = (b: { title?: string; category?: string }) => apply(async () => onItems((await api<{ items: Item[] }>('items/bulk', 'POST', { ids: [...sel!], ...b })).items));
+  const change = (b: { title?: string; category?: string; project?: string }) => apply(async () => onItems((await api<{ items: Item[] }>('items/bulk', 'POST', { ids: [...sel!], ...b })).items));
   const review = items.filter((i) => asks.has(i.id) || i.review || dups.has(i.id) || i.amount === null || !i.spent_on);
   const months = useMemo(() => {
     const r = range(f.preset, today, f.custom), t = q.trim().toLowerCase();
     const l = items.filter((i) => i.spent_on && inside(i, r) && matches(i, f)
-      && (!t || [i.title, i.vendor, i.category, i.note, i.receipt_no, String(i.amount ?? '')].some((x) => x?.toLowerCase().includes(t))));
+      && (!t || [i.title, i.vendor, i.category, i.project, i.note, i.receipt_no, String(i.amount ?? '')].some((x) => x?.toLowerCase().includes(t))));
     return group(l.map((i) => ({ i, amount: i.amount ?? 0 })), (x) => x.i.spent_on!.slice(0, 7)).sort((a, b) => b.name.localeCompare(a.name));
   }, [items, f, q, today]);
   let left = many;
@@ -65,10 +66,11 @@ export default function List({ asks, items, files, dups, today, f, set, onItem, 
       })}
       {shown > many && <button className="btn quiet wide" onClick={() => setMany(many + 300)}>عرض المزيد</button>}
       {!shown && <p className="none">{items.length ? 'ما فيه فواتير بهذا الاختيار.' : 'ما عندك فواتير للحين. ارفع أول وحدة.'}</p>}
-      {sel && sel.size > 0 && <div className="bulk"><p>{receiptsWord(sel.size)}</p><button className="btn quiet" onClick={() => setEdit('title')}>الاسم</button><button className="btn quiet" onClick={() => setEdit('category')}>النوع</button><button className="btn danger" onClick={() => setEdit('drop')}>حذف</button></div>}
+      {sel && sel.size > 0 && <div className="bulk"><p>{receiptsWord(sel.size)}</p><button className="btn quiet" onClick={() => setEdit('title')}>الاسم</button><button className="btn quiet" onClick={() => { setTitle(''); setEdit('project'); }}>المشروع</button><button className="btn quiet" onClick={() => setEdit('category')}>النوع</button><button className="btn danger" onClick={() => setEdit('drop')}>حذف</button></div>}
       {sel && edit && (
-        <Dialog title={edit === 'title' ? `اسم جديد لـ ${receiptsWord(sel.size)}` : edit === 'category' ? `نوع جديد لـ ${receiptsWord(sel.size)}` : `حذف ${receiptsWord(sel.size)}`} onClose={() => setEdit(null)}>
+        <Dialog title={edit === 'title' ? `اسم جديد لـ ${receiptsWord(sel.size)}` : edit === 'project' ? `مشروع ${receiptsWord(sel.size)}` : edit === 'category' ? `نوع جديد لـ ${receiptsWord(sel.size)}` : `حذف ${receiptsWord(sel.size)}`} onClose={() => setEdit(null)}>
           {edit === 'title' && <form className="stack" onSubmit={(e) => { e.preventDefault(); change({ title }); }}><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: مشاوير العملاء" aria-label="الاسم الجديد" maxLength={200} autoFocus /><button className="btn main wide" disabled={busy || !title.trim()}>حفظ</button></form>}
+          {edit === 'project' && <form className="stack" onSubmit={(e) => { e.preventDefault(); change({ project: title.trim() }); }}><ProjectField value={title} set={setTitle} names={projects} label="اسم المشروع" focus={!projects.length} /><button className="btn main wide" disabled={busy || !title.trim()}>حفظ</button>{[...sel].some((id) => items.find((i) => i.id === id)?.project) && <button type="button" className="btn quiet wide" disabled={busy} onClick={() => change({ project: '' })}>شيلها من مشروعها</button>}</form>}
           {edit === 'category' && <div className="choices">{CATEGORIES.map((c) => <button key={c} className="btn quiet" disabled={busy} onClick={() => change({ category: c })}>{c}</button>)}</div>}
           {edit === 'drop' && <><p className="lead">تروح لسلة المحذوفات، وتقدر ترجعها خلال 30 يوم.</p><button className="btn danger wide" disabled={busy} onClick={() => apply(async () => { await api('items/bulk', 'DELETE', { ids: [...sel] }); onGone(sel); })}>احذف {receiptsWord(sel.size)}</button></>}
         </Dialog>

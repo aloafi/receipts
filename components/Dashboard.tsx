@@ -2,17 +2,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { bands, type Insight } from '@/lib/insights';
 import { addDays, addMonths, inside, money, monthKey, MONTHS, PRESETS, range, receiptsWord, round, sum, type Bucket } from '@/lib/stats';
-import type { Item } from '@/lib/types';
+import type { Item, Project } from '@/lib/types';
 import { analyze, toMonth, type Dim, type Filter } from '@/lib/view';
 import { baseline, monthly } from '@/lib/plan';
 import { Calendar, Columns, Pace, Spark } from './charts';
 import { Budget, Compare, WhatIf } from './Decide';
+import { Projects } from './Projects';
 import { Dialog, I, Riyal, Row, useCount } from './ui';
 
 export const firstFilter = (items: Item[], today: string): Filter => {
   const custom = { from: null, to: null };
   const has = items.some((i) => i.amount !== null && inside(i, range('month', today, custom)));
-  return { preset: has || !items.length ? 'month' : 'all', custom, category: null, vendor: null };
+  return { preset: has || !items.length ? 'month' : 'all', custom, category: null, vendor: null, project: null };
 };
 
 export function Periods({ f, set }: { f: Filter; set: (f: Filter) => void }) {
@@ -33,9 +34,10 @@ export function Periods({ f, set }: { f: Filter; set: (f: Filter) => void }) {
           <label>إلى <input type="date" value={f.custom.to ?? ''} onChange={(e) => set({ ...f, custom: { ...f.custom, to: e.target.value || null } })} /></label>
         </div>
       )}
-      {(f.category !== null || f.vendor !== null) && (
+      {(f.category !== null || f.vendor !== null || f.project !== null) && (
         <div className="active-filters">
           <span>تشوف الحين:</span>
+          {f.project !== null && <button onClick={() => set({ ...f, project: null })}>{f.project || 'بدون مشروع'}<I.x aria-label="إزالة" /></button>}
           {f.category !== null && <button onClick={() => set({ ...f, category: null })}>{f.category}<I.x aria-label="إزالة" /></button>}
           {f.vendor !== null && <button onClick={() => set({ ...f, vendor: null })}>{f.vendor || 'بدون جهة'}<I.x aria-label="إزالة" /></button>}
         </div>
@@ -52,9 +54,9 @@ function Stat({ name, children, now, was, spark }: { name: string; children: Rea
   return <div className={spark ? 'has-spark' : ''}><dt>{name}</dt><dd>{children}</dd>{spark && <dd className="trail"><Spark {...spark} /></dd>}{d !== null && Math.abs(d) >= 1 && <dd className="was">{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></dd>}</div>;
 }
 
-export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra }: {
+export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask, onBudget, extra, projects, onProject }: {
   items: Item[]; today: string; company: string; budget: number | null; f: Filter; set: (f: Filter) => void;
-  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
+  onItem?: (i: Item) => void; onList?: () => void; ask?: ReactNode; onBudget?: (n: number | null) => Promise<void>; projects: Project[]; onProject?: (b: { name: string; rename: string; budget: number | null }) => Promise<void>; extra?: { name: string; badge?: string; open: () => void; el: ReactNode };
 }) {
   const v = useMemo(() => analyze(items, f, today, budget), [items, f, today, budget]);
   const [dim, setDim] = useState<Dim['id'] | null>(null);
@@ -78,7 +80,8 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
   const inHero = !v.line && v.t.unit === 'month' && v.t.buckets.length > 1 && v.t.buckets.length <= 8;
 
   const pick = (id: Dim['id'], key: string) => {
-    if (id === 'category') set({ ...f, category: f.category === key ? null : key });
+    if (id === 'project') set({ ...f, project: f.project === key ? null : key });
+    else if (id === 'category') set({ ...f, category: f.category === key ? null : key });
     else if (id === 'vendor') set({ ...f, vendor: f.vendor === key ? null : key });
     else if (id === 'month') set(toMonth(f, key, today));
     else set({ ...f, preset: 'custom', custom: { from: key, to: addDays(key, 6) } });
@@ -195,17 +198,17 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
                 <thead><tr><th>الشهر</th><th>الفواتير</th><th>المتوسط</th><th>المجموع</th><th>التغير</th></tr></thead>
                 <tbody>{v.months.slice(0, 12).map((m, k) => {
                   const p = v.months[k + 1], c = p && p.total > 0 && addMonths(`${m.name}-01`, -1).slice(0, 7) === p.name ? Math.round(((m.total - p.total) / p.total) * 100) : null;
-                  return <tr key={m.name} className={budget && f.category === null && f.vendor === null && m.total > budget ? 'over' : ''}><td><button className="link" onClick={() => { set(toMonth(f, m.name, today)); setPart('look'); scrollTo(0, 0); }}>{MONTHS[+m.name.slice(5) - 1]} {m.name.slice(0, 4)}</button></td><td>{m.count}</td><td>{round(m.total / m.count)}</td><td><b>{round(m.total)}</b></td><td>{c === null ? '' : <>{c > 0 ? '▲' : c < 0 ? '▼' : ''} <bdi>{Math.abs(c)}%</bdi></>}</td></tr>;
+                  return <tr key={m.name} className={budget && v.plain && m.total > budget ? 'over' : ''}><td><button className="link" onClick={() => { set(toMonth(f, m.name, today)); setPart('look'); scrollTo(0, 0); }}>{MONTHS[+m.name.slice(5) - 1]} {m.name.slice(0, 4)}</button></td><td>{m.count}</td><td>{round(m.total / m.count)}</td><td><b>{round(m.total)}</b></td><td>{c === null ? '' : <>{c > 0 ? '▲' : c < 0 ? '▼' : ''} <bdi>{Math.abs(c)}%</bdi></>}</td></tr>;
                 })}</tbody>
               </table>
-              {budget && f.category === null && f.vendor === null && v.months.some((m) => m.total > budget) ? <p className="rest">الأشهر المعلّمة تجاوزت الميزانية (<bdi>{money(budget)}</bdi> ريال).</p> : null}
+              {budget && v.plain && v.months.some((m) => m.total > budget) ? <p className="rest">الأشهر المعلّمة تجاوزت الميزانية (<bdi>{money(budget)}</bdi> ريال).</p> : null}
             </section>
           )}
 
           </div>
         </div>}
 
-        {part === 'decide' && <div className="decisions"><Budget all={v.all} today={today} budget={budget} plain={v.plain} save={onBudget} /><Compare all={v.all} today={today} /><WhatIf all={v.all} today={today} /></div>}
+        {part === 'decide' && <div className="decisions">{v.plain && <Projects all={v.all} projects={projects} save={onProject} onPick={(project) => { set({ ...f, preset: 'all', project }); setPart('look'); scrollTo(0, 0); }} />}<Budget all={v.all} today={today} budget={budget} plain={v.plain} save={onBudget} /><Compare all={v.all} today={today} /><WhatIf all={v.all} today={today} /></div>}
       </>}
       </>}
 

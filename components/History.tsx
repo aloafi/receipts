@@ -7,7 +7,7 @@ import { monthName, when } from './StatementView';
 import { Dialog, I, Row } from './ui';
 
 type Entry = { id: number; at: string; action: string; item_id: string | null; detail: Record<string, unknown> };
-const NAME: Record<string, string> = { amount: 'المبلغ', spent_on: 'التاريخ', title: 'الاسم', vendor: 'الجهة', category: 'النوع' };
+const NAME: Record<string, string> = { amount: 'المبلغ', spent_on: 'التاريخ', title: 'الاسم', vendor: 'الجهة', category: 'النوع', project: 'المشروع' };
 const val = (k: string, v: unknown) => (v === null || v === '' ? 'فاضي' : k === 'amount' ? `${money(Number(v))} ريال` : k === 'spent_on' ? dateText(String(v)) : String(v));
 const time = (t: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
 

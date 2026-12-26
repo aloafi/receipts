@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, NoSession } from '@/lib/api';
 import { duplicates, receiptsWord } from '@/lib/stats';
 import { today as now } from '@/lib/today';
-import type { Account, All, Item, PendingFile, Statement } from '@/lib/types';
+import type { Account, All, Item, PendingFile, Project, Statement } from '@/lib/types';
 import { analyze, type Filter } from '@/lib/view';
 import Ask from './Ask';
 import Dashboard, { firstFilter } from './Dashboard';
@@ -49,7 +49,9 @@ export default function App({ first, ready, today: day, down }: { first: All | n
     } catch (e) { setState((s) => (e instanceof NoSession ? 'gate' : s === 'in' ? s : 'down')); return null; }
   }, []);
 
-  const addItems = useCallback((l: Item[]) => setData((d) => d && { ...d, items: [...l, ...d.items.filter((x) => !l.some((y) => y.id === x.id))] }), []);
+  // مشروع جديد انكتب على فاتورة: ينضاف للقائمة على طول بدون تحميل
+  const withNew = (d: All, l: Item[]): All['projects'] => { const n = [...new Set(l.map((i) => i.project ?? '').filter((p) => p && !d.projects.some((x) => x.name === p)))]; return n.length ? [...d.projects, ...n.map((name) => ({ name, budget: null }))] : d.projects; };
+  const addItems = useCallback((l: Item[]) => setData((d) => d && { ...d, projects: withNew(d, l), items: [...l, ...d.items.filter((x) => !l.some((y) => y.id === x.id))] }), []);
   const up = useUploads(data?.account.ai ?? false, addItems, () => setState('gate'), load);
   const { resume } = up;
   const check = useVerify(data?.items ?? [], addItems);
@@ -99,7 +101,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   if (state === 'down') return <main className="gate"><div className="paper gate-paper"><h1>ما وصلنا للقاعدة</h1><p>تأكد من الاتصال وجرّب مرة ثانية.</p><button className="btn main wide" onClick={() => boot()}>جرّب مرة ثانية</button></div></main>;
   if (state === 'gate' || !data || !f) return <Gate ready={ready} onIn={() => boot()} />;
 
-  const { items, account } = data;
+  const { items, account } = data, used = new Set(items.map((i) => i.project)), projects = data.projects.map((p) => p.name).filter((n) => used.has(n) || data.projects.find((p) => p.name === n)!.budget);
   const live = up.jobs.filter((j) => LIVE.includes(j.step)).length;
   const liveIds = new Set(up.jobs.filter((j) => LIVE.includes(j.step)).map((j) => j.id));
   const stuck = data.files.filter((x) => x.status !== 'uploading' && !liveIds.has(x.id));
@@ -129,12 +131,12 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {tab === 'home' && live === 0 && (check.state ? <Notice tone="info" action={check.state.done ? <button className="link" onClick={check.hide}>تم</button> : undefined}>{check.state.done ? `طابقنا ${check.state.total} ملف: ${check.state.ok} مطابقة${check.state.bad ? `، و${check.state.bad} تحتاج مراجعة` : ''}${check.state.total - check.state.ok - check.state.bad > 0 ? `، و${check.state.total - check.state.ok - check.state.bad} ما فيها نص ولا رمز نطابق معه` : ''}.` : `نطابق المبالغ مع الملفات الأصلية ${check.state.pct}%`}</Notice>
         : check.todo > 0 && <Notice tone="info" action={<button className="link" onClick={check.start}>طابقها</button>}>{receiptsWord(check.todo)} نقدر نتأكد من مبالغها من الملف الأصلي.</Notice>)}
 
-      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
+      {tab === 'home' && (items.length ? <Dashboard items={items} today={today} company={account.company} budget={account.budget} f={f} set={setF} projects={data.projects} onProject={async (b) => { const r = await api<{ projects?: Project[] }>('projects', 'POST', b); if (!r.projects) throw new Error(); setData((d) => d && { ...d, projects: r.projects!, items: b.rename && b.rename !== b.name ? d.items.map((i) => (i.project === b.name ? { ...i, project: b.rename } : i)) : d.items }); }} onItem={setSheet} onList={() => go('list')} onBudget={async (n) => { await api('settings', 'POST', { action: 'budget', budget: n }); setAccount({ budget: n }); }} ask={account.ai ? <Ask items={items} onItem={setSheet} /> : undefined}
         extra={{ name: 'الكشوف', badge: fresh ? String(fresh) : undefined, open: () => { if (fresh) api<{ list: Statement[] }>('statements', 'POST', { action: 'ack' }).then((r) => setStatements(r.list)).catch(() => {}); },
           el: <Statements items={items} statements={data.statements} budget={account.budget} company={account.company} today={today} set={setStatements} onItem={setSheet} review={new Set(items.filter((i) => i.review || dups.has(i.id)).map((i) => i.id))} /> }} />
         : <div className="paper start"><h2>هنا يطلع ملخص الصرف</h2><p>ارفع أول فاتورة، والأرقام والمتوسطات تطلع لحالها.</p><button className="btn main" onClick={() => go('upload')}><I.up />ارفع فواتير</button></div>)}
-      {tab === 'upload' && <Upload jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
-      {tab === 'list' && <List asks={asks} items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
+      {tab === 'upload' && <Upload projects={projects} jobs={up.jobs} run={up.run} sending={up.sending} ai={account.ai} start={up.add} retry={up.retry} clear={up.clear} go={go} manual={() => setSheet({})} reviewCount={review} />}
+      {tab === 'list' && <List asks={asks} projects={projects} items={items} files={stuck} dups={dups} today={today} f={f} set={setF} onItem={setSheet} ai={account.ai}
         onItems={addItems} onGone={gone}
         onManual={(x) => setSheet({ file_id: x.id, title: x.note })} onRetry={retry} onFileGone={(id) => setData({ ...data, files: data.files.filter((x) => x.id !== id) })} />}
       {tab === 'settings' && <Settings onTrash={() => setBox('trash')} onLog={() => setBox('log')} a={account} set={setAccount} onAi={() => resume(data.files.filter((x) => x.status !== 'uploading'))}
@@ -154,8 +156,8 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       {show && view && <Present v={view} company={account.company} onClose={endShow} />}
       {p.on && view && <Report v={view} company={account.company} today={today} />}
 
-      {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} ask={sheet.id ? asks.get(sheet.id) : undefined} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} onClose={() => setSheet(null)}
-        onSaved={(i) => { setData((d) => d && { ...d, items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}
+      {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} ask={sheet.id ? asks.get(sheet.id) : undefined} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} projects={projects} onClose={() => setSheet(null)}
+        onSaved={(i) => { setData((d) => d && { ...d, projects: withNew(d, [i]), items: d.items.some((x) => x.id === i.id) ? d.items.map((x) => (x.id === i.id ? i : x)) : [i, ...d.items], files: d.files.filter((x) => x.id !== i.file_id) }); setSheet(null); }}
         onDeleted={(id) => { gone(new Set([id])); setSheet(null); }} />}
     </main>
   );

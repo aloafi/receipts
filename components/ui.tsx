@@ -24,6 +24,7 @@ export const I = {
   search: P('M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5L20 20'),
   zip: P('M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10'),
   chat: P('M4 5h16v11H9l-5 4z'),
+  edit: P('M4 20l4.2-1L19.5 7.7a2 2 0 0 0-2.8-2.8L5 16.2 4 20z'),
   bin: P('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5'),
   play: P('M4 5h16v11H4zM12 16v4M8 20h8'),
   more: P('M14 7l-5 5 5 5'),
@@ -56,7 +57,7 @@ export const VERIFIED = { qr: 'المبلغ مطابق لرمز الفاتورة
 export function Row({ i, onItem, flag, check }: { i: Item; onItem?: (i: Item) => void; flag?: string | null; check?: { on: boolean; set: () => void } }) {
   const body = <>
     {check && <span className={`tick${check.on ? ' on' : ''}`}>{check.on && <I.ok width={16} height={16} />}</span>}
-    <span className="who">{i.title}{i.verified && <I.seal className="seal" width={16} height={16} aria-label={VERIFIED[i.verified]} />}<small>{[i.vendor && !i.title.includes(i.vendor) ? i.vendor : '', i.spent_on ? dateText(i.spent_on) : 'بدون تاريخ'].filter(Boolean).join('، ')}</small>{flag && <em><I.warn width={14} height={14} />{flag}</em>}</span>
+    <span className="who">{i.title}{i.verified && <I.seal className="seal" width={16} height={16} aria-label={VERIFIED[i.verified]} />}<small>{[i.project, i.vendor && !i.title.includes(i.vendor) ? i.vendor : '', i.spent_on ? dateText(i.spent_on) : 'بدون تاريخ'].filter(Boolean).join('، ')}</small>{flag && <em><I.warn width={14} height={14} />{flag}</em>}</span>
     <span className="sum">{i.amount === null ? 'بدون مبلغ' : <Riyal n={i.amount} exact />}</span>
   </>;
   if (check) return <li><button className="row" role="checkbox" aria-checked={check.on} onClick={check.set}>{body}</button></li>;

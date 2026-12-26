@@ -131,25 +131,25 @@ export function bands(l: Counted[]) {
 }
 
 export type Question = {
-  metric: 'total' | 'count' | 'average' | 'max' | 'min' | 'vat' | 'unknown'; from: string | null; to: string | null; vendor: string | null; category: string | null;
-  weekdays: number[]; min: number | null; max: number | null; group: 'none' | 'day' | 'week' | 'month' | 'vendor' | 'category' | 'weekday';
+  metric: 'total' | 'count' | 'average' | 'max' | 'min' | 'vat' | 'unknown'; from: string | null; to: string | null; vendor: string | null; category: string | null; project?: string | null;
+  weekdays: number[]; min: number | null; max: number | null; group: 'none' | 'day' | 'week' | 'month' | 'vendor' | 'category' | 'project' | 'weekday';
 };
 
 /** الذكاء يفهم السؤال فقط، والجواب ينحسب هنا من الفواتير */
 export function answer(q: Question, items: Item[]) {
-  const l = items.filter(counted).filter((i) => inside(i, q) && (!q.vendor || i.vendor === q.vendor) && (!q.category || i.category === q.category)
+  const l = items.filter(counted).filter((i) => inside(i, q) && (!q.vendor || i.vendor === q.vendor) && (!q.category || i.category === q.category) && (!q.project || i.project === q.project)
     && (!q.weekdays.length || q.weekdays.includes(weekday(i.spent_on))) && (q.min === null || i.amount >= q.min) && (q.max === null || i.amount <= q.max));
   const sorted = [...l].sort((a, b) => b.amount - a.amount), total = sum(l);
   const of = (x: Counted[]) => q.metric === 'count' ? x.length : q.metric === 'average' ? (x.length ? sum(x) / x.length : 0) : q.metric === 'max' ? Math.max(0, ...x.map((i) => i.amount)) : q.metric === 'min' ? Math.min(...x.map((i) => i.amount))
     : q.metric === 'vat' ? sum(x.filter((i) => i.vat).map((i) => ({ amount: i.vat! }))) : sum(x);
   const start = (d: string) => addDays(d, -weekday(d));
-  const key: Record<string, (i: Counted) => string> = { day: (i) => i.spent_on, week: (i) => start(i.spent_on), month: (i) => i.spent_on.slice(0, 7), vendor: (i) => i.vendor || 'بدون جهة', category: (i) => i.category, weekday: (i) => String(weekday(i.spent_on)) };
+  const key: Record<string, (i: Counted) => string> = { day: (i) => i.spent_on, week: (i) => start(i.spent_on), month: (i) => i.spent_on.slice(0, 7), vendor: (i) => i.vendor || 'بدون جهة', category: (i) => i.category, project: (i) => i.project || 'بدون مشروع', weekday: (i) => String(weekday(i.spent_on)) };
   const name = (k: string) => q.group === 'month' ? `${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}` : q.group === 'weekday' ? DAYS[+k] : q.group === 'week' ? `أسبوع ${dateText(k)}` : q.group === 'day' ? dateText(k) : k;
   const parts = q.group === 'none' ? [] : group(l, key[q.group]).map((g) => ({ key: g.name, name: name(g.name), value: of(g.items), count: g.count }))
     .sort((a, b) => (q.group === 'month' || q.group === 'week' || q.group === 'day' ? a.key.localeCompare(b.key) : b.value - a.value));
   const M = { total: 'مجموع الصرف', count: 'عدد الفواتير', average: 'متوسط الفاتورة', max: 'أعلى فاتورة', min: 'أقل فاتورة', vat: 'الضريبة المكتوبة في الفواتير', unknown: '' }[q.metric];
   const scope = [
-    q.vendor, q.category, q.weekdays.length ? `أيام ${q.weekdays.map((d) => DAYS[d]).join(' و')}` : '',
+    q.project ? `مشروع ${q.project}` : '', q.vendor, q.category, q.weekdays.length ? `أيام ${q.weekdays.map((d) => DAYS[d]).join(' و')}` : '',
     q.min !== null && q.max !== null ? `بين ${round(q.min)} و${round(q.max)} ريال` : q.min !== null ? `من ${round(q.min)} ريال وفوق` : q.max !== null ? `${round(q.max)} ريال وأقل` : '',
     q.from && q.to ? (q.from === q.to ? dateText(q.from) : `${dateText(q.from)} إلى ${dateText(q.to)}`) : q.from ? `من ${dateText(q.from)}` : q.to ? `إلى ${dateText(q.to)}` : 'كل الفترات',
   ].filter(Boolean).join('، ');

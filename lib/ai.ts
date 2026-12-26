@@ -112,9 +112,9 @@ const FIELDS: Record<string, Field> = {
 };
 const ASK: Record<string, Field> = {
   metric: { type: 'string', enum: ['total', 'count', 'average', 'max', 'min', 'vat', 'unknown'] },
-  from: { type: ['string', 'null'] }, to: { type: ['string', 'null'] }, vendor: { type: ['string', 'null'] }, category: { type: ['string', 'null'] },
+  from: { type: ['string', 'null'] }, to: { type: ['string', 'null'] }, vendor: { type: ['string', 'null'] }, category: { type: ['string', 'null'] }, project: { type: ['string', 'null'] },
   weekdays: { type: 'array', items: { type: 'integer' } }, min: { type: ['number', 'null'] }, max: { type: ['number', 'null'] },
-  group: { type: 'string', enum: ['none', 'day', 'week', 'month', 'vendor', 'category', 'weekday'] },
+  group: { type: 'string', enum: ['none', 'day', 'week', 'month', 'vendor', 'category', 'project', 'weekday'] },
 };
 const object = (f: Record<string, Field>) => ({ type: 'object', additionalProperties: false, required: Object.keys(f), properties: f });
 const forGemini = (f: Record<string, Field>) => ({
@@ -266,22 +266,23 @@ export async function readReceipt(o: { provider: Provider; model: string; key: s
   return clean(await ask(o.provider, o.model, o.key, prompt(o.today, o.note, o.vendors), o.doc), o.note, o.today);
 }
 
-const askPrompt = (o: { today: string; weekday: string; vendors: string[]; first: string; last: string }, q: string) => `Turn a question about company spending into one filter. You never answer the question and never see the amounts; code computes the answer from your filter.
+const askPrompt = (o: { today: string; weekday: string; vendors: string[]; projects: string[]; first: string; last: string }, q: string) => `Turn a question about company spending into one filter. You never answer the question and never see the amounts; code computes the answer from your filter.
 
 Today is ${o.weekday} ${o.today}. The receipts run from ${o.first} to ${o.last}. The week starts on Sunday.
 Vendors: ${JSON.stringify(o.vendors)}
 Categories: ${JSON.stringify(CATEGORIES)}
+Projects: ${JSON.stringify(o.projects)}
 
 - metric: total spending, count of receipts, average per receipt, max, min, or vat. Use "unknown" when the question is not about these receipts.
 - from / to: inclusive YYYY-MM-DD, or null when no period is mentioned. "هذا الشهر" is the first of this month to today. "الشهر الماضي" is the whole previous month. A month name without a year is its most recent occurrence.
-- vendor / category: exactly one value from the lists above, or null. If the question names a vendor that is not in the list, use metric "unknown".
+- vendor / category / project: exactly one value from the lists above, or null. If the question names a vendor or project that is not in the list, use metric "unknown".
 - weekdays: 0 Sunday to 6 Saturday, empty when none. "نهاية الأسبوع" is [5,6]. "أيام الدوام" is [0,1,2,3,4].
 - min / max: limits on one receipt's amount in SAR, inclusive, or null.
 - group: how to split the answer when the question asks for a split, a comparison between periods or "أي شهر / أي يوم", otherwise "none".
 
 Question: ${JSON.stringify(q)}`;
 
-export async function understand(o: { provider: Provider; model: string; key: string; q: string; today: string; weekday: string; vendors: string[]; first: string; last: string }) {
+export async function understand(o: { provider: Provider; model: string; key: string; q: string; today: string; weekday: string; vendors: string[]; projects: string[]; first: string; last: string }) {
   const r = (await ask(o.provider, o.model, o.key, askPrompt(o, o.q), null, QUESTION) ?? {}) as Record<string, unknown>;
   const pick = <T extends string>(v: unknown, l: readonly T[], d: T) => (l as readonly string[]).includes(str(v)) ? (str(v) as T) : d;
   const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -289,8 +290,8 @@ export async function understand(o: { provider: Provider; model: string; key: st
   if (from && to && from > to) [from, to] = [to, from];
   return {
     metric: pick(r.metric, ['total', 'count', 'average', 'max', 'min', 'vat', 'unknown'] as const, 'unknown'), from, to,
-    vendor: o.vendors.includes(str(r.vendor)) ? str(r.vendor) : null, category: (CATEGORIES as readonly string[]).includes(str(r.category)) ? str(r.category) : null,
+    vendor: o.vendors.includes(str(r.vendor)) ? str(r.vendor) : null, category: (CATEGORIES as readonly string[]).includes(str(r.category)) ? str(r.category) : null, project: o.projects.includes(str(r.project)) ? str(r.project) : null,
     weekdays: Array.isArray(r.weekdays) ? [...new Set(r.weekdays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [],
-    min: n(r.min), max: n(r.max), group: pick(r.group, ['none', 'day', 'week', 'month', 'vendor', 'category', 'weekday'] as const, 'none'),
+    min: n(r.min), max: n(r.max), group: pick(r.group, ['none', 'day', 'week', 'month', 'vendor', 'category', 'project', 'weekday'] as const, 'none'),
   };
 }

@@ -2,18 +2,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accepted, mimeOf, thumb } from '@/lib/image';
 import { receiptsWord, round } from '@/lib/stats';
+import { ProjectField } from './Projects';
 import { I } from './ui';
 import { leftText, LIVE, progress, type Job } from './uploads';
 
 type Pick = { id: number; file: File; note: string; thumb: string | null };
 let seq = 0;
 
-export default function Upload({ jobs, run, sending, ai, start, retry, clear, go, manual, reviewCount }: {
-  jobs: Job[]; run: { at: number; base: number }; sending: boolean; ai: boolean; start: (l: { file: File; note: string }[]) => void; retry: () => void; clear: () => void;
+export default function Upload({ jobs, run, sending, ai, projects, start, retry, clear, go, manual, reviewCount }: {
+  jobs: Job[]; run: { at: number; base: number }; sending: boolean; ai: boolean; projects: string[]; start: (l: { file: File; note: string; project: string }[]) => void; retry: () => void; clear: () => void;
   go: (t: 'home' | 'list' | 'settings') => void; manual: () => void; reviewCount: number;
 }) {
   const [picks, setPicks] = useState<Pick[]>([]);
   const [note, setNote] = useState('');
+  const [project, setProject] = useState('');
   const [bad, setBad] = useState(0);
   const [over, setOver] = useState(false);
   const files = useRef<HTMLInputElement>(null), cam = useRef<HTMLInputElement>(null);
@@ -39,7 +41,7 @@ export default function Upload({ jobs, run, sending, ai, start, retry, clear, go
   }, [add]);
 
   const submit = () => {
-    start(picks.map((p) => ({ file: p.file, note: p.note.trim() || note.trim() })));
+    start(picks.map((p) => ({ file: p.file, note: p.note.trim() || note.trim(), project: project.trim() })));
     picks.forEach((p) => p.thumb && URL.revokeObjectURL(p.thumb));
     setPicks([]); setNote(''); setBad(0);
   };
@@ -68,6 +70,7 @@ export default function Upload({ jobs, run, sending, ai, start, retry, clear, go
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: مشاوير العملاء" maxLength={300} />
           <small>اختيارية. إذا تركتها فاضية، الذكاء الاصطناعي يكتب اسم الفاتورة عنك.</small>
         </label>
+        <ProjectField value={project} set={setProject} names={projects} label="المشروع" />
         <ul className="picks">
           {picks.map((p) => (
             <li key={p.id}>

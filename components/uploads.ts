@@ -6,7 +6,7 @@ import { evidence, judge, type Evidence } from '@/lib/verify';
 import type { Item, PendingFile } from '@/lib/types';
 
 export type Job = {
-  key: string; name: string; file?: File; note: string; id?: string;
+  key: string; name: string; file?: File; note: string; project?: string; id?: string;
   step: 'queue' | 'send' | 'wait' | 'read' | 'ok' | 'dup' | 'fail' | 'hold';
   msg?: string; items?: Item[]; tries: number; proof?: Promise<Evidence>;
 };
@@ -70,7 +70,7 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
       const sha = hex(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
       const { blob, mime } = await shrink(f);
       j.proof ??= prove(f, mimeOf(f));
-      const r = await api<{ id?: string; url?: string; error?: string; status?: string; trashed?: boolean }>('files', 'POST', { name: f.name, mime, size: blob.size, sha, note: j.note });
+      const r = await api<{ id?: string; url?: string; error?: string; status?: string; trashed?: boolean }>('files', 'POST', { name: f.name, mime, size: blob.size, sha, note: j.note, project: j.project ?? '' });
       if (r.error === 'duplicate') {
         if (r.status === 'done') return put(j, { step: 'dup', msg: r.trashed ? 'في سلة المحذوفات' : 'مرفوعة من قبل', file: undefined });
         return put(j, { id: r.id, step: 'wait', file: undefined });
@@ -126,9 +126,9 @@ export function useUploads(ai: boolean, onItems: (i: Item[]) => void, onLogout: 
     for (let j; b.read < READ && (j = next('wait')); ) { b.read++; put(j, { step: 'read' }); read(j).finally(() => { b.read--; end(); }); }
   };
 
-  const add = useCallback((l: { file: File; note: string }[]) => {
+  const add = useCallback((l: { file: File; note: string; project: string }[]) => {
     const t = Date.now();
-    jobs.current = [...jobs.current.filter((j) => LIVE.includes(j.step)), ...l.map((x, i): Job => ({ key: `${t}-${i}`, name: x.file.name, file: x.file, note: x.note, step: 'queue', tries: 0 }))];
+    jobs.current = [...jobs.current.filter((j) => LIVE.includes(j.step)), ...l.map((x, i): Job => ({ key: `${t}-${i}`, name: x.file.name, file: x.file, note: x.note, project: x.project, step: 'queue', tries: 0 }))];
     mark();
     bump((n) => n + 1);
     pump.current();

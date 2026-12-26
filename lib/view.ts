@@ -2,8 +2,8 @@ import { forecast, insights, pace, unusual } from './insights';
 import { addDays, addMonths, averages, counted, dateText, DAYS, daysBetween, group, inside, money, monthKey, MONTHS, previous, range, receiptsWord, round, sum, trend, weekday, type Bucket, type Counted, type Preset, type Range } from './stats';
 import type { Item } from './types';
 
-export type Filter = { preset: Preset; custom: Range; category: string | null; vendor: string | null };
-export const matches = (i: Item, f: Filter) => (f.category === null || i.category === f.category) && (f.vendor === null || i.vendor === f.vendor);
+export type Filter = { preset: Preset; custom: Range; category: string | null; vendor: string | null; project: string | null };
+export const matches = (i: Item, f: Filter) => (f.category === null || i.category === f.category) && (f.vendor === null || i.vendor === f.vendor) && (f.project === null || (i.project ?? '') === f.project);
 
 /** ينقل الفلتر لشهر معيّن، ويرجع لـ«هذا الشهر» و«الشهر الماضي» إذا كان واحد منهم */
 export function toMonth(f: Filter, key: string, today: string): Filter {
@@ -22,7 +22,7 @@ export function periodLabel(f: Filter, r: Range, today: string, list: Counted[])
   return `${dateText(d[0])} إلى ${dateText(d[d.length - 1])}`;
 }
 
-export type Dim = { id: 'category' | 'vendor' | 'month' | 'week'; name: string; rows: { key: string; name: string; total: number; count: number }[] };
+export type Dim = { id: 'project' | 'category' | 'vendor' | 'month' | 'week'; name: string; rows: { key: string; name: string; total: number; count: number }[] };
 
 /** كل أرقام الملخص من مكان واحد، عشان الشاشة وتقرير PDF ونص واتساب يطلعون نفس الأرقام دائماً */
 export function analyze(items: Item[], f: Filter, today: string, budget: number | null) {
@@ -30,13 +30,14 @@ export function analyze(items: Item[], f: Filter, today: string, budget: number 
   const r = range(f.preset, today, f.custom), list = all.filter((i) => inside(i, r));
   const month = monthKey(r), kind = month ? (month === today.slice(0, 7) ? 'month' : 'last') : f.preset;
   const prev = previous(kind, r, today), before = prev ? all.filter((i) => inside(i, prev.range)) : [];
-  const total = sum(list), was = sum(before), plain = f.category === null && f.vendor === null;
+  const total = sum(list), was = sum(before), plain = f.category === null && f.vendor === null && f.project === null;
   const current = kind === 'month' && plain, monthly = plain && month !== null;
   const wd = group(list, (i) => String(weekday(i.spent_on)));
   const months = group(list, (i) => i.spent_on.slice(0, 7)).sort((a, b) => b.name.localeCompare(a.name));
   const weeks = group(list, (i) => addDays(i.spent_on, -weekday(i.spent_on))).sort((a, b) => b.name.localeCompare(a.name));
 
   const dims: Dim[] = [
+    { id: 'project' as const, name: 'المشروع', rows: group(list, (i) => i.project ?? '').map((g) => ({ ...g, key: g.name, name: g.name || 'بدون مشروع' })) },
     { id: 'category' as const, name: 'النوع', rows: group(list, (i) => i.category).map((g) => ({ ...g, key: g.name })) },
     { id: 'vendor' as const, name: 'الجهة', rows: group(list, (i) => i.vendor).map((g) => ({ ...g, key: g.name, name: g.name || 'بدون جهة' })) },
     { id: 'month' as const, name: 'الشهر', rows: months.map((g) => ({ ...g, key: g.name, name: `${MONTHS[+g.name.slice(5) - 1]} ${g.name.slice(0, 4)}` })) },

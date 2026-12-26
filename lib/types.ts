@@ -11,6 +11,7 @@ export type Item = {
   spent_time?: string | null;
   receipt_no?: string | null;
   note?: string;
+  project?: string;
   by_ai?: boolean;
   review: string | null;
   dup_ok?: boolean;
@@ -41,7 +42,8 @@ export type OpenStatement = {
   month: string; company: string; note: string; brief: string[]; show_files: boolean; total: number; count: number; budget: number | null; prev_total: number | null;
   status: Statement['status']; reply: string; reply_name: string; sent_at: string; decided_at: string | null; items: Item[]; marks: Record<string, string>; followup: Followup | null;
 };
-export type All = { items: Item[]; files: PendingFile[]; account: Account; statements: Statement[] };
+export type Project = { name: string; budget: number | null };
+export type All = { projects: Project[]; items: Item[]; files: PendingFile[]; account: Account; statements: Statement[] };
 
 export const CATEGORIES = [
   'مواصلات', 'وقود', 'أكل وضيافة', 'سكن وفنادق', 'طيران', 'اتصالات وإنترنت', 'اشتراكات وبرامج',

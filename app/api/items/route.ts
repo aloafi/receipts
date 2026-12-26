@@ -5,7 +5,7 @@ import { CATEGORIES } from '@/lib/types';
 export const POST = route(async (req: Request) => {
   const b = await req.json();
   const d: Record<string, unknown> = {};
-  for (const k of ['title', 'vendor', 'note']) if (k in b) d[k] = String(b[k] ?? '').trim();
+  for (const k of ['title', 'vendor', 'note', 'project']) if (k in b) d[k] = String(b[k] ?? '').trim();
   if (CATEGORIES.includes(b.category)) d.category = b.category;
   if ('amount' in b) {
     const n = b.amount === null || b.amount === '' ? null : Number(b.amount);

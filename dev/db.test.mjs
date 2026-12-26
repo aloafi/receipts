@@ -22,11 +22,11 @@ test('كل دالة بيانات ترفض الرمز الخاطئ', async () => 
     rcpt_all: {}, rcpt_file_new: { p_name: 'a', p_mime: 'image/png', p_size: 1, p_sha: 's', p_note: '' }, rcpt_file_get: { p_id: id },
     rcpt_file_set: { p_id: id, p_status: 'pending', p_error: null }, rcpt_file_claim: { p_id: id }, rcpt_file_done: { p_id: id, p_items: [] },
     rcpt_file_delete: { p_id: id }, rcpt_item_save: { p_id: null, p_data: {} }, rcpt_item_delete: { p_id: id }, rcpt_company: { p_name: 'x' },
-    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_trash_put: { p_ids: [id] }, rcpt_trash_list: {}, rcpt_trash_back: { p_ids: [id] }, rcpt_trash_purge: { p_ids: [id] }, rcpt_log: { p_item: null }, rcpt_stmt_list: {}, rcpt_stmt_send: { p_month: '2026-12', p_note: '', p_files: true, p_brief: [] }, rcpt_stmt_stop: { p_id: id }, rcpt_stmt_ack: {}, rcpt_budget: { p_budget: 5 }, rcpt_item_check: { p_id: id, p_verified: 'qr', p_vat: 1, p_review: null }, rcpt_items_bulk: { p_ids: [id], p_title: 'x', p_category: null }, rcpt_items_drop: { p_ids: [id] }, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
+    rcpt_ai_set: { p_provider: 'x', p_model: 'x', p_key: 'x' }, rcpt_ai_clear: {}, rcpt_trash_put: { p_ids: [id] }, rcpt_trash_list: {}, rcpt_trash_back: { p_ids: [id] }, rcpt_trash_purge: { p_ids: [id] }, rcpt_log: { p_item: null }, rcpt_stmt_list: {}, rcpt_stmt_send: { p_month: '2026-12', p_note: '', p_files: true, p_brief: [] }, rcpt_stmt_stop: { p_id: id }, rcpt_stmt_ack: {}, rcpt_budget: { p_budget: 5 }, rcpt_project: { p_name: 'x', p_new: '', p_budget: 5 }, rcpt_item_check: { p_id: id, p_verified: 'qr', p_vat: 1, p_review: null }, rcpt_items_bulk: { p_ids: [id], p_title: 'x', p_category: null }, rcpt_items_drop: { p_ids: [id] }, rcpt_ai_model: { p_provider: 'x', p_model: 'x' }, rcpt_share: { p_on: true }, rcpt_password: { p_old: 'a', p_new: 'b' },
   };
   const { rows } = await db.query("select distinct proname from pg_proc where proname like 'rcpt\\_%' and 'p_token' = any(proargnames)");
   assert.deepEqual(rows.map((r) => r.proname).filter((n) => n !== 'rcpt_logout').sort(), Object.keys(calls).sort());
-  for (const [fn, a] of [...Object.entries(calls), ['rcpt_stmt_send', { ...calls.rcpt_stmt_send, p_answers: {} }]]) {
+  for (const [fn, a] of [...Object.entries(calls), ['rcpt_stmt_send', { ...calls.rcpt_stmt_send, p_answers: {} }], ['rcpt_file_new', { ...calls.rcpt_file_new, p_project: 'x' }], ['rcpt_items_bulk', { ...calls.rcpt_items_bulk, p_project: 'x' }]]) {
     for (const bad of ['', null, 'f'.repeat(64)]) await assert.rejects(rpc(db, fn, { p_token: bad, ...a }), /unauthorized/, fn);
   }
 });
@@ -199,6 +199,28 @@ test('السلة: حذف ثم استرجاع بنفس البيانات، وال�
   await db.query("update receipts.trash set deleted_at = now() - interval '31 days' where id = $1", [c.id]);
   await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: null });
   assert.equal((await rpc(db, 'rcpt_trash_list', { p_token })).length, 0);
+});
+
+test('المشاريع: من الرفع للفاتورة، تعديل جماعي، ميزانية، تغيير اسم ودمج', async () => {
+  const p_token = T.t, all = () => rpc(db, 'rcpt_all', { p_token }), n0 = (await all()).items.length;
+  const f = await rpc(db, 'rcpt_file_new', { p_token, p_name: 'a', p_mime: 'image/png', p_size: 1, p_sha: 'pr1', p_note: '', p_project: ' مول ' });
+  const [a] = await rpc(db, 'rcpt_file_done', { p_token, p_id: f.id, p_items: [{ title: 'x', vendor: 'v', category: 'أخرى', amount: 5, spent_on: '2026-12-01' }] });
+  assert.equal(a.project, 'مول');
+  const b = await rpc(db, 'rcpt_item_save', { p_token, p_id: null, p_data: { title: 'y', amount: 7, spent_on: '2026-12-02', project: 'برج' } });
+  await rpc(db, 'rcpt_item_save', { p_token, p_id: b.id, p_data: { amount: 8 } });
+  assert.deepEqual((await all()).projects, [{ name: 'برج', budget: null }, { name: 'مول', budget: null }]);
+  await rpc(db, 'rcpt_project', { p_token, p_name: 'مول', p_new: '', p_budget: 100 });
+  const r = await rpc(db, 'rcpt_project', { p_token, p_name: 'برج', p_new: 'مول', p_budget: 250 });
+  assert.deepEqual(r.projects, [{ name: 'مول', budget: 250 }]);
+  let [x] = await rpc(db, 'rcpt_items_bulk', { p_token, p_ids: [a.id], p_title: 'z', p_category: null, p_project: null }); assert.deepEqual([x.title, x.project], ['z', 'مول']);
+  [x] = await rpc(db, 'rcpt_items_bulk', { p_token, p_ids: [a.id], p_title: null, p_category: null, p_project: '' }); assert.deepEqual([x.title, x.project], ['z', '']);
+  // فاتورة انحذفت قبل ميزة المشاريع ترجع عادي
+  await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [a.id, b.id] });
+  await db.query("update receipts.trash set item = item - 'project' where id = $1", [a.id]);
+  assert.equal((await rpc(db, 'rcpt_trash_back', { p_token, p_ids: [a.id] }))[0].project, '');
+  await rpc(db, 'rcpt_trash_put', { p_token, p_ids: [a.id] }); await rpc(db, 'rcpt_trash_purge', { p_token, p_ids: [a.id, b.id] });
+  await db.query('delete from receipts.projects');
+  assert.equal((await all()).items.length, n0);
 });
 
 test('السجل يكتب التعديل الفعلي فقط', async () => {

@@ -7,7 +7,7 @@ import { Columns } from './charts';
 
 /** تقرير A4 رسمي. يظهر عند الطباعة أو حفظ PDF فقط */
 export function Report({ v, company, today }: { v: View; company: string; today: string }) {
-  const list = [...v.list].sort((a, b) => a.spent_on.localeCompare(b.spent_on)), vat = v.vat.count > 0, many = v.vendors.length > 1;
+  const list = [...v.list].sort((a, b) => a.spent_on.localeCompare(b.spent_on)), vat = v.vat.count > 0, many = v.vendors.length > 1, proj = list.some((i) => i.project);
   const stats: [string, string][] = [
     ['عدد الفواتير', String(v.list.length)], ['متوسط الفاتورة', `${round(v.avg.receipt)} ريال`],
     v.avg.months > 1 ? ['المتوسط الشهري', `${round(v.avg.month)} ريال`] : ['المتوسط اليومي', `${round(v.avg.day)} ريال`],
@@ -30,9 +30,9 @@ export function Report({ v, company, today }: { v: View; company: string; today:
       <section className="r-list">
         <h2>كشف الفواتير</h2>
         <table>
-          <thead><tr><th>#</th><th>التاريخ</th><th>الفاتورة</th>{many && <th>الجهة</th>}<th>المبلغ</th>{vat && <th>الضريبة</th>}<th>مطابقة</th></tr></thead>
-          <tbody>{list.map((i, n) => <tr key={i.id}><td>{n + 1}</td><td>{dateText(i.spent_on)}</td><td>{i.title}</td>{many && <td>{i.vendor}</td>}<td>{fixed2(i.amount)}</td>{vat && <td>{i.vat ? fixed2(i.vat) : ''}</td>}<td>{i.verified ? '✓' : ''}</td></tr>)}</tbody>
-          <tfoot><tr><td colSpan={many ? 4 : 3}>المجموع ({list.length})</td><td>{fixed2(v.total)}</td>{vat && <td>{fixed2(v.vat.total)}</td>}<td>{v.verified || ''}</td></tr></tfoot>
+          <thead><tr><th>#</th><th>التاريخ</th><th>الفاتورة</th>{many && <th>الجهة</th>}{proj && <th>المشروع</th>}<th>المبلغ</th>{vat && <th>الضريبة</th>}<th>مطابقة</th></tr></thead>
+          <tbody>{list.map((i, n) => <tr key={i.id}><td>{n + 1}</td><td>{dateText(i.spent_on)}</td><td>{i.title}</td>{many && <td>{i.vendor}</td>}{proj && <td>{i.project}</td>}<td>{fixed2(i.amount)}</td>{vat && <td>{i.vat ? fixed2(i.vat) : ''}</td>}<td>{i.verified ? '✓' : ''}</td></tr>)}</tbody>
+          <tfoot><tr><td colSpan={3 + +many + +proj}>المجموع ({list.length})</td><td>{fixed2(v.total)}</td>{vat && <td>{fixed2(v.vat.total)}</td>}<td>{v.verified || ''}</td></tr></tfoot>
         </table>
         {v.verified > 0 && <p className="r-note">علامة ✓ تعني إن المبلغ مطابق لرمز الفاتورة الضريبية أو للنص المكتوب في ملفها الأصلي.</p>}
         <div className="r-sign"><p>إعداد</p><p>اعتماد</p></div>

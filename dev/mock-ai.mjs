@@ -25,7 +25,7 @@ createServer(async (req, res) => {
   }
   if (raw.includes('Turn a question about company spending')) {
     const q = JSON.parse(raw.match(/Question: (\\".*?\\")/)[1].replace(/\\"/g, '"'));
-    out = { metric: q.includes('طقس') ? 'unknown' : q.includes('كم فاتورة') ? 'count' : 'total', from: null, to: null, vendor: q.includes('أوبر') ? 'أوبر' : null, category: null, weekdays: q.includes('نهاية') ? [5, 6] : [], min: q.includes('50') ? 50 : null, max: null, group: q.includes('أي شهر') ? 'month' : 'none' };
+    out = { metric: q.includes('طقس') ? 'unknown' : q.includes('كم فاتورة') ? 'count' : 'total', from: null, to: null, vendor: q.includes('أوبر') ? 'أوبر' : null, category: null, project: q.includes('مول') ? 'مول الرياض' : null, weekdays: q.includes('نهاية') ? [5, 6] : [], min: q.includes('50') ? 50 : null, max: null, group: q.includes('أي شهر') ? 'month' : 'none' };
   }
   const text = JSON.stringify(out);
   if (u.endsWith(':generateContent')) return b.contents[0].parts.at(-1).text ? send(200, { candidates: [{ content: { parts: [{ text }] } }] }) : send(400, {});

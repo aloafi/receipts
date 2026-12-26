@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { CATEGORIES, type Item } from '@/lib/types';
 import { money } from '@/lib/stats';
 import { ItemLog } from './History';
+import { ProjectField } from './Projects';
 import { I, Notice, VERIFIED } from './ui';
 
 const toNumber = (s: string) => {
@@ -11,11 +12,11 @@ const toNumber = (s: string) => {
   return t === '' ? null : Number(t);
 };
 
-export default function Sheet({ item, ask, dup, today, vendors, onClose, onSaved, onDeleted }: {
-  item: Partial<Item>; ask?: string; dup: boolean; today: string; vendors: string[]; onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
+export default function Sheet({ item, ask, dup, today, vendors, projects, onClose, onSaved, onDeleted }: {
+  item: Partial<Item>; ask?: string; dup: boolean; today: string; vendors: string[]; projects: string[]; onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
 }) {
   const box = useRef<HTMLDialogElement>(null);
-  const [d, setD] = useState({ title: item.title ?? '', vendor: item.vendor ?? '', category: item.category ?? 'أخرى', amount: item.amount == null ? '' : String(item.amount), spent_on: item.spent_on ?? (item.id ? '' : today), note: item.note ?? '', vat: item.vat == null ? '' : String(item.vat) });
+  const [d, setD] = useState({ title: item.title ?? '', vendor: item.vendor ?? '', category: item.category ?? 'أخرى', amount: item.amount == null ? '' : String(item.amount), spent_on: item.spent_on ?? (item.id ? '' : today), note: item.note ?? '', project: item.project ?? '', vat: item.vat == null ? '' : String(item.vat) });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [img, setImg] = useState<string | null | undefined>(undefined);
@@ -76,6 +77,7 @@ export default function Sheet({ item, ask, dup, today, vendors, onClose, onSaved
           <label className="field"><span>منها ضريبة</span><input inputMode="decimal" dir="ltr" value={d.vat} onChange={set('vat')} placeholder="اختياري" /></label>
           <label className="field"><span>ملاحظة</span><input value={d.note} onChange={set('note')} maxLength={500} /></label>
         </div>
+        <ProjectField value={d.project} set={(project) => setD({ ...d, project })} names={projects} />
         {item.id && <ItemLog id={item.id} />}
         {err && <p className="hint bad" role="alert">{err}</p>}
         <footer>
