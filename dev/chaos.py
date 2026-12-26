@@ -27,5 +27,5 @@ with sync_playwright() as p:
     c.unroute('**/api/files**'); c.unroute('**/storage/v1/**'); c.unroute('**/api/items')
     # القاعدة نفسها توقف: الصفحة ما تنهار، وترجع لما ترجع
     c.route('**/api/data', lambda x: x.fulfill(status=500, body='{}')); g.evaluate("dispatchEvent(new Event('online'))"); g.wait_for_timeout(600); g.locator('.tabs button').nth(0).click(); expect(g.locator('.total')).to_be_visible(); c.unroute('**/api/data')
-    c.set_offline(True); g.wait_for_timeout(300); expect(g.get_by_text('ما فيه اتصال')).to_be_visible(); g.get_by_role('button', name='الكل', exact=True).click(); expect(g.locator('.total')).to_be_visible(); c.set_offline(False); g.wait_for_timeout(500); expect(g.get_by_text('ما فيه اتصال')).to_have_count(0)
+    c.set_offline(True); g.wait_for_timeout(300); expect(g.get_by_text('ما فيه اتصال')).to_be_visible(); g.locator('.when button').first.click(); g.locator('.presets').get_by_role('button', name='الكل', exact=True).click(); expect(g.locator('.total')).to_be_visible(); c.set_offline(False); g.wait_for_timeout(500); expect(g.get_by_text('ما فيه اتصال')).to_have_count(0)
     print('ok ولا فاتورة ضاعت أو تكررت', hit, 'errors', errs); assert not errs
