@@ -45,7 +45,7 @@ export function Columns({ title, data, avgLabel, avg, count, rest, wide }: { tit
 }
 
 /** مسار الصرف التراكمي: الفترة الحالية مقابل اللي قبلها، والمتوقع بخط متقطع. الزمن يمشي من اليمين لليسار */
-export function Pace({ line, forecast, nowName, wasName }: { line: { now: number[]; was: number[]; days: number; from: string; wasFrom: string }; forecast: number | null; nowName: string; wasName: string }) {
+export function Pace({ line, forecast, nowName, wasName, light }: { light?: boolean; line: { now: number[]; was: number[]; days: number; from: string; wasFrom: string }; forecast: number | null; nowName: string; wasName: string }) {
   const [at, setAt] = useState<number | null>(null);
   const { now, was, days, from } = line, n = Math.max(2, days);
   const top = Math.max(...now, ...was, forecast ?? 0, 1) * 1.08;
@@ -54,7 +54,7 @@ export function Pace({ line, forecast, nowName, wasName }: { line: { now: number
   const last = now.length - 1, i = at === null ? last : at;
   const monthly = days <= 31, day = (k: number) => (monthly ? `يوم ${k + 1}` : dateText(addDays(from, k)));
   return (
-    <figure className="pace">
+    <figure className={`pace${light ? ' light' : ''}`}>
       <figcaption>
         <span className="k now"><i />{nowName}<b><bdi>{i <= last ? round(now[i]) : '-'}</bdi></b></span>
         {was.length > 0 && <span className="k was"><i />{wasName}<b><bdi>{round(was[Math.min(i, was.length - 1)])}</bdi></b></span>}
@@ -74,6 +74,12 @@ export function Pace({ line, forecast, nowName, wasName }: { line: { now: number
       <div className="pace-x" aria-hidden><span>{monthly ? '1' : dateText(from)}</span><span>{monthly ? n : dateText(addDays(from, n - 1))}</span></div>
     </figure>
   );
+}
+
+/** خط سير صغير جنب الرقم: آخر الأشهر، والشهر الحالي بلون مختلف */
+export function Spark({ values, label }: { values: number[]; label: string }) {
+  const top = Math.max(...values, 0.01);
+  return <span className="spark" role="img" aria-label={label}>{values.map((v, i) => <i key={i} style={{ height: `${Math.max(4, (v / top) * 100)}%` }} />)}</span>;
 }
 
 const level = (v: number, max: number) => (v <= 0 ? 0 : Math.min(5, Math.ceil((v / max) * 5)));

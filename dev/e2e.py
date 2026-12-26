@@ -46,10 +46,17 @@ with sync_playwright() as p:
     bars('.hero-bars button', 'b'); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(700); bars('.chart.wide .col', 'aria'); g.get_by_role('button', name='الكل', exact=True).click(); g.wait_for_timeout(700); ok('أطوال الأعمدة تطابق الأرقام')
     # تراجع الخلاصة
     if g.locator('.brief .link').count(): g.locator('.brief .link').first.click(); g.wait_for_timeout(300); shot('04-peek'); g.keyboard.press('Escape')
+    # المقارنة وماذا لو
+    q = g.locator('.versus select'); want = {k: sum(a for a, d in truth if d.startswith(k)) for k in ('2026-10', '2026-09')}; q.nth(0).select_option('2026-10'); q.nth(1).select_option('2026-09'); r0 = g.locator('.decide table tbody tr').first.inner_text(); assert str(round(want['2026-10'])) in r0 and str(round(want['2026-09'])) in r0, (r0, want); ok('مقارنة شهرين', r0.replace('\t', ' '))
+    g.locator('.slider input').nth(0).fill('-20'); base = sum(a for a, d in truth if d[:7] in ('2026-09', '2026-10', '2026-11')) / 3; y = int(digits(g.locator('.outcome .good b').inner_text())); assert abs(y - base * .2 * 12) < 2, (y, base); ok('ماذا لو', f'{y} ريال توفير بالسنة'); g.locator('.decisions').scroll_into_view_if_needed(); g.wait_for_timeout(200); shot('18-decide')
+    # العرض
+    g.evaluate('scrollTo(0,0)'); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.get_by_role('button', name='عرض', exact=True).click(); k = g.locator('.s-steps button').count()
+    for z in range(k): g.wait_for_timeout(420); shot(f'19-show-{z}'); g.keyboard.press('ArrowLeft')
+    assert g.evaluate("document.querySelector('.present').scrollWidth-innerWidth") <= 0; g.keyboard.press('Escape'); expect(g.locator('.present')).to_have_count(0); g.get_by_role('button', name='الكل', exact=True).click(); ok('وضع العرض', f'{k} شرائح')
     # الميزانية
     nav(3); g.locator('input[aria-label^="الميزانية"]').fill('٩٠٠'); g.locator('.inline button').first.click(); expect(g.get_by_text('انحفظت الميزانية')).to_be_visible(); g.locator('input[aria-label="اسم الشركة"]').fill('شركة التجربة'); g.locator('.inline button').nth(1).click(); g.wait_for_timeout(400); shot('05-settings')
     nav(0); g.get_by_role('button', name='هذا الشهر', exact=True).click(); g.wait_for_timeout(800); expect(g.locator('.budget')).to_be_visible(); shot('06-budget')
-    box = g.locator('.pace-plot').bounding_box(); g.mouse.move(box['x'] + box['width'] * .6, box['y'] + 60); ok('قراءة المسار', g.locator('.pace figcaption').inner_text().replace('\n', ' ')); g.mouse.move(5, 5)
+    box = g.locator('.hero .pace-plot').bounding_box(); g.mouse.move(box['x'] + box['width'] * .6, box['y'] + 60); ok('قراءة المسار', g.locator('.hero .pace figcaption').inner_text().replace('\n', ' ')); g.mouse.move(5, 5)
     # اسأل
     g.get_by_role('button', name='أي شهر كان الأعلى؟').click(); expect(g.locator('.reply')).to_be_visible(timeout=15000); g.locator('.ask').scroll_into_view_if_needed(); shot('07-ask')
     g.locator('.ask input').fill('كم فاتورة فوق 50 ريال؟'); g.locator('.ask form button').click(); expect(g.locator('.big')).to_be_visible(); want = sum(1 for a, _ in truth if a >= 50); assert str(want) in g.locator('.reply .from').inner_text() or want <= 2; ok('سؤال العدد', g.locator('.big').inner_text())
@@ -76,6 +83,7 @@ with sync_playwright() as p:
     c2 = b.new_context(viewport={'width': 1360, 'height': 900}, locale='ar-SA', timezone_id='Asia/Riyadh'); m = c2.new_page(); m.on('pageerror', lambda e: errs.append('mgr ' + str(e))); m.goto(link); m.wait_for_timeout(700); shot('15-manager', m); shot('16-manager-full', m, full_page=True)
     m.get_by_role('button', name='الكل', exact=True).click(); m.wait_for_timeout(800); shot('17-manager-all', m, full_page=True); assert m.locator('.ask').count() == 0
     assert c2.request.get(B + '/api/data').status == 401 and c2.request.post(B + '/api/ask', data={'q': 'x'}).status == 401 and c2.request.post(B + '/api/items/bulk', data={'ids': []}).status == 401
+    m.get_by_role('button', name='عرض', exact=True).click(); m.wait_for_timeout(500); shot('20-show-wide', m); m.keyboard.press('ArrowLeft'); m.keyboard.press('ArrowLeft'); m.wait_for_timeout(500); bars_ok = m.evaluate("(()=>{const l=[...document.querySelectorAll('.s-bars > div')].map(b=>[b.querySelector('i').getBoundingClientRect().height,+b.querySelector('b').textContent.replace(/[^0-9.]/g,'')]),t=l.reduce((a,b)=>b[1]>a[1]?b:a);return l.length>1&&t[0]>150&&l.every(b=>Math.abs(b[0]/t[0]-b[1]/t[1])<.03)})()"); assert bars_ok; shot('21-show-wide', m); m.keyboard.press('Escape'); m.wait_for_timeout(400)
     m.evaluate("dispatchEvent(new Event('beforeprint'))"); m.wait_for_timeout(300); m.pdf(path=OUT + '/report.pdf', prefer_css_page_size=True, print_background=True); ok('التقرير')
     for port, name in [(3102, 'رفض المفتاح'), (3103, 'شغّال'), (3104, 'شغّال')]: g.goto(f'http://localhost:{port}/#settings'); g.get_by_role('button', name='جرّب المفتاح').click(); expect(g.locator('#ai .hint')).to_contain_text(name)
     for port in (3103, 3104): g.goto(f'http://localhost:{port}/'); g.locator('.ask input').fill('كم صرفنا على أوبر'); g.locator('.ask form button').click(); expect(g.locator('.big')).to_be_visible(timeout=15000)

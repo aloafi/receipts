@@ -4,7 +4,9 @@ import { bands, type Insight } from '@/lib/insights';
 import { addDays, addMonths, inside, money, MONTHS, PRESETS, range, receiptsWord, round, sum, type Bucket } from '@/lib/stats';
 import type { Item } from '@/lib/types';
 import { analyze, type Dim, type Filter } from '@/lib/view';
-import { Calendar, Columns, Pace } from './charts';
+import { monthly } from '@/lib/plan';
+import { Calendar, Columns, Pace, Spark } from './charts';
+import { Compare, WhatIf } from './Decide';
 import { Dialog, I, Riyal, Row, useCount } from './ui';
 
 export const firstFilter = (items: Item[], today: string): Filter => {
@@ -44,9 +46,9 @@ export function Periods({ f, set }: { f: Filter; set: (f: Filter) => void }) {
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const ICON = { up: I.rise, down: I.fall, watch: I.eye, fact: I.note };
 
-function Stat({ name, children, now, was }: { name: string; children: ReactNode; now?: number; was?: number | null }) {
+function Stat({ name, children, now, was, spark }: { name: string; children: ReactNode; now?: number; was?: number | null; spark?: { values: number[]; label: string } | null }) {
   const d = now !== undefined && was ? ((now - was) / was) * 100 : null;
-  return <div><dt>{name}</dt><dd>{children}</dd>{d !== null && Math.abs(d) >= 1 && <small>{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></small>}</div>;
+  return <div className={spark ? 'has-spark' : ''}><dt>{name}</dt><dd>{children}</dd>{spark && <Spark {...spark} />}{d !== null && Math.abs(d) >= 1 && <small>{d > 0 ? '▲' : '▼'} كان <bdi>{round(was!)}</bdi></small>}</div>;
 }
 
 export default function Dashboard({ items, today, company, budget, f, set, onItem, onList, ask }: {
@@ -64,6 +66,8 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
   const span = v.list.length ? { from: v.r.from ?? v.list.reduce((a, i) => (i.spent_on < a ? i.spent_on : a), today), to: v.r.to ?? v.list.reduce((a, i) => (i.spent_on > a ? i.spent_on : a), '') } : null;
   const left = v.budget ? Math.round((v.budget - v.total) * 100) / 100 : 0;
 
+  const run = useMemo(() => monthly(v.all, today, 6), [v.all, today]);
+  const trail = (k: 'count' | 'avg' | 'total', name: string) => (run.length >= 3 ? { values: run.map((p) => p[k]), label: `${name} آخر ${run.length} أشهر: ${run.map((p) => `${p.name} ${round(p[k])}`).join('، ')}` } : null);
   const inHero = !v.line && v.t.unit === 'month' && v.t.buckets.length > 1 && v.t.buckets.length <= 8;
 
   const pick = (id: Dim['id'], key: string) => {
@@ -99,9 +103,9 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
         {v.line && <Pace line={v.line} forecast={v.forecast} nowName={names[0]} wasName={names[1]} />}
         {v.list.length > 0 && (
           <dl className="stats">
-            <Stat name="الفواتير" now={v.list.length} was={v.before.length || null}><bdi>{v.list.length}</bdi></Stat>
-            <Stat name="متوسط الفاتورة" now={v.avg.receipt} was={v.prevAvg}><Riyal n={v.avg.receipt} /></Stat>
-            {v.avg.months > 1 ? <Stat name="المتوسط الشهري"><Riyal n={v.avg.month} /></Stat> : <Stat name="المتوسط اليومي"><Riyal n={v.avg.day} /></Stat>}
+            <Stat name="الفواتير" now={v.list.length} was={v.before.length || null} spark={trail('count', 'عدد الفواتير')}><bdi>{v.list.length}</bdi></Stat>
+            <Stat name="متوسط الفاتورة" now={v.avg.receipt} was={v.prevAvg} spark={trail('avg', 'متوسط الفاتورة')}><Riyal n={v.avg.receipt} /></Stat>
+            {v.avg.months > 1 ? <Stat name="المتوسط الشهري" spark={trail('total', 'الصرف')}><Riyal n={v.avg.month} /></Stat> : <Stat name="المتوسط اليومي"><Riyal n={v.avg.day} /></Stat>}
             {v.vat.count > 0 ? <Stat name={v.vat.count === v.list.length ? 'منها ضريبة' : `ضريبة ${receiptsWord(v.vat.count)}`}><Riyal n={v.vat.total} /></Stat> : <Stat name="أعلى فاتورة"><Riyal n={v.top[0].amount} /></Stat>}
           </dl>
         )}
@@ -183,6 +187,7 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
             <ul className="rows">{v.top.map((i) => <Row key={i.id} i={i} onItem={onItem} flag={v.odd.has(i.id) ? 'أعلى من ضعف المعتاد' : null} />)}</ul>
           </section>
           </div>
+          <div className="decisions"><Compare all={v.all} today={today} /><WhatIf all={v.all} today={today} /></div>
         </div>
       </>}
 

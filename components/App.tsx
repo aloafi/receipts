@@ -10,6 +10,7 @@ import Dashboard, { firstFilter } from './Dashboard';
 import Export from './Export';
 import Gate from './Gate';
 import List from './List';
+import Present from './Present';
 import { Report, usePrint } from './Report';
 import Settings from './Settings';
 import Sheet from './Sheet';
@@ -30,6 +31,8 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const [f, setF] = useState<Filter | null>(() => (first ? firstFilter(first.items, day) : null));
   const [sheet, setSheet] = useState<Partial<Item> | null>(null);
   const [out, setOut] = useState(false);
+  const [show, setShow] = useState(false);
+  const endShow = useCallback(() => setShow(false), []);
   const p = usePrint();
 
   const go = useCallback((t: Tab) => { setTab(t); history.replaceState(null, '', t === 'home' ? '/' : `#${t}`); scrollTo(0, 0); }, []);
@@ -79,7 +82,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
   const dups = useMemo(() => duplicates(data?.items ?? []), [data?.items]);
   const vendors = useMemo(() => [...new Set((data?.items ?? []).map((i) => i.vendor).filter(Boolean))], [data?.items]);
 
-  const view = useMemo(() => (data && f && (out || p.on) ? analyze(data.items, f, today, data.account.budget) : null), [data, f, today, out, p.on]);
+  const view = useMemo(() => (data && f && (out || show || p.on) ? analyze(data.items, f, today, data.account.budget) : null), [data, f, today, out, show, p.on]);
 
   if (state === 'down') return <main className="gate"><div className="paper gate-paper"><h1>ما وصلنا للقاعدة</h1><p>تأكد من الاتصال وجرّب مرة ثانية.</p><button className="btn main wide" onClick={() => boot()}>جرّب مرة ثانية</button></div></main>;
   if (state === 'gate' || !data || !f) return <Gate ready={ready} onIn={() => boot()} />;
@@ -97,7 +100,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
     <main className="page">
       <header className="top">
         <h1>{title}</h1>
-        {tab === 'home' && items.length > 0 && <button className="btn quiet" onClick={() => setOut(true)}><I.share />تصدير</button>}
+        {tab === 'home' && items.length > 0 && <div className="tools"><button className="btn quiet" onClick={() => setShow(true)}><I.play />عرض</button><button className="btn quiet" onClick={() => setOut(true)}><I.share />تصدير</button></div>}
       </header>
 
       {offline && <Notice tone="warn">ما فيه اتصال. تقدر تتصفح الأرقام، والتعديل والرفع ينتظر رجوع النت.</Notice>}
@@ -124,6 +127,7 @@ export default function App({ first, ready, today: day, down }: { first: All | n
       </nav>
 
       {out && view && <Export v={view} items={items} company={account.company} today={today} link={account.share ? `${location.origin}/m/${account.share}` : null} print={p.print} files onClose={() => setOut(false)} />}
+      {show && view && <Present v={view} company={account.company} onClose={endShow} />}
       {p.on && view && <Report v={view} company={account.company} today={today} />}
 
       {sheet && <Sheet key={sheet.id ?? sheet.file_id ?? 'new'} item={sheet} dup={!!sheet.id && dups.has(sheet.id)} today={today} vendors={vendors} onClose={() => setSheet(null)}

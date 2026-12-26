@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answer, bands, drivers, fixed, forecast, insights, pace, unusual, type Question } from '../lib/insights';
+import { baseline, monthly, side, whatIf } from '../lib/plan';
 import { addDays, sum, weekday, type Counted } from '../lib/stats';
 
 const T = '2026-12-26';
@@ -58,4 +59,23 @@ test('جواب السؤال ينحسب من الفواتير', () => {
   assert.equal(answer({ ...q, metric: 'min', from: null, to: null }, l).value, 10);
   assert.deepEqual(answer({ ...q, from: null, to: null, vendor: null, group: 'month' }, l).parts.map((p) => [p.key, p.value]), [['2026-11', 129], ['2026-12', 40]]);
   assert.equal(answer({ ...q, vendor: 'زز', metric: 'max' }, l).value, 0);
+});
+
+test('خط السير الشهري يشمل الأشهر الفاضية ويعلّم الشهر الناقص', () => {
+  const m = monthly([it('2026-09-10', 10), it('2026-11-02', 20), it('2026-11-05', 40)], T, 6);
+  assert.deepEqual(m.map((p) => [p.key, p.total, p.count, p.partial]), [['2026-09', 10, 1, false], ['2026-10', 0, 0, false], ['2026-11', 60, 2, false], ['2026-12', 0, 0, true]]);
+});
+test('ماذا لو', () => {
+  const l = [it('2026-08-20', 999), it('2026-09-10', 30), it('2026-09-11', 30), it('2026-10-10', 30), it('2026-11-02', 30), it('2026-12-02', 500)];
+  const b = baseline(l, T)!; // أغسطس بدأ متأخر فما ينحسب، وديسمبر ما اكتمل
+  assert.deepEqual([b.month, b.avg, b.names], [40, 30, ['سبتمبر', 'أكتوبر', 'نوفمبر']]);
+  assert.equal(whatIf(b, 0, 0, null, []).month, 0);
+  assert.ok(Math.abs(whatIf(b, -25, 0, null, []).year - 120) < 1e-9);
+  assert.ok(Math.abs(whatIf({ count: 2, avg: 50 }, 0, 0, 40, [20, 80]).now - 60) < 1e-9);
+  assert.equal(baseline([], T), null);
+});
+test('مقارنة شهرين', () => {
+  const s = side([it('2026-11-02', 10), it('2026-11-02', 20), it('2026-12-01', 5)], '2026-11', T);
+  assert.deepEqual([s.total, s.count, s.avg, s.active, s.days, s.top], [30, 2, 15, 1, 30, 20]);
+  assert.equal(side([it('2026-12-01', 5)], '2026-12', T).days, 26);
 });
