@@ -8,22 +8,21 @@ import { Columns } from './charts';
 /** تقرير A4 رسمي. يظهر عند الطباعة أو حفظ PDF فقط */
 export function Report({ v, company, today }: { v: View; company: string; today: string }) {
   const list = [...v.list].sort((a, b) => a.spent_on.localeCompare(b.spent_on)), vat = v.vat.count > 0, many = v.vendors.length > 1, proj = list.some((i) => i.project);
-  const stats: [string, string][] = [
-    ['عدد الفواتير', String(v.list.length)], ['متوسط الفاتورة', `${round(v.avg.receipt)} ريال`],
-    v.avg.months > 1 ? ['المتوسط الشهري', `${round(v.avg.month)} ريال`] : ['المتوسط اليومي', `${round(v.avg.day)} ريال`],
-    ...(v.top[0] ? [['أعلى فاتورة', `${round(v.top[0].amount)} ريال`] as [string, string]] : []),
-    ...(vat ? [['الضريبة المكتوبة', `${money(v.vat.total)} ريال`] as [string, string]] : []),
-    ...(v.budget ? [[v.total <= v.budget ? 'باقي الميزانية' : 'تجاوز الميزانية', `${money(Math.round(Math.abs(v.budget - v.total) * 100) / 100)} ريال`] as [string, string]] : []),
+  const stats: [string, string, string][] = [
+    ...v.kpis.map((k): [string, string, string] => [k.name, k.money ? `${round(k.now)} ريال` : round(k.now), k.ref === null ? '' : `${k.refName} ${round(k.ref)}`]),
+    ...(v.forecast !== null ? [['المتوقع نهاية الشهر', `${round(v.forecast)} ريال`, ''] as [string, string, string]] : v.avg.months > 1 ? [['المتوسط الشهري', `${round(v.avg.month)} ريال`, ''] as [string, string, string]] : []),
+    ...(v.budget ? [[v.total <= v.budget ? 'باقي الميزانية' : 'تجاوز الميزانية', `${money(Math.round(Math.abs(v.budget - v.total) * 100) / 100)} ريال`, `من ${money(v.budget)}`] as [string, string, string]] : v.usual ? [['المعدل لنفس الأيام', `${round(v.usual.total)} ريال`, v.usual.names] as [string, string, string]] : v.top[0] ? [['أعلى فاتورة', `${round(v.top[0].amount)} ريال`, ''] as [string, string, string]] : []),
   ];
   return createPortal(
     <article className="report">
       <header><div><h1>تقرير الصرف</h1><p>{company}</p></div><dl><dt>الفترة</dt><dd>{v.label}</dd><dt>تاريخ التقرير</dt><dd>{dateText(today)}</dd></dl></header>
       <section className="r-top">
-        <div className="r-total"><span>مجموع الصرف</span><b><bdi>{money(v.total)}</bdi> <small>ريال</small></b>{v.change !== null && v.prev && Math.abs(v.change) >= 0.5 && <p>{v.change > 0 ? '▲' : '▼'} <bdi>{Math.round(Math.abs(v.change))}%</bdi> {v.change > 0 ? 'أكثر' : 'أقل'} {v.prev.label}</p>}</div>
-        <dl className="r-stats">{stats.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>
+        <div className="r-total"><span>مجموع الصرف</span><b><bdi>{money(v.total)}</bdi> <small>ريال</small></b><p className="r-call">{v.verdict.text}</p>{v.why && <p>{v.why}</p>}</div>
+        <dl className="r-stats">{stats.map(([k, x, n]) => <div key={k}><dt>{k}</dt><dd>{x}</dd>{n && <dd className="r-ref">{n}</dd>}</div>)}</dl>
       </section>
       {v.insights.length > 0 && <section><h2>الخلاصة</h2><ul className="r-brief">{v.insights.map((i) => <li key={i.id}>{i.text}</li>)}</ul></section>}
       {v.t.buckets.length > 1 && <Columns title={v.t.unit === 'day' ? 'الصرف كل يوم' : v.t.unit === 'week' ? 'الصرف كل أسبوع' : 'الصرف كل شهر'} data={v.t.buckets} />}
+      {v.month && v.run.length > 1 && <Columns title={`آخر ${v.run.length} أشهر`} data={v.run.map((p) => ({ key: p.key, label: p.name.split(' ')[0], full: p.name, total: p.total, count: p.count }))} />}
       <div className="r-dims">{v.dims.slice(0, 2).map((d) => (
         <section key={d.id}><h2>حسب {d.name}</h2><table><tbody>{d.rows.slice(0, 10).map((x) => <tr key={x.key}><td>{x.name}</td><td>{x.count}</td><td><b>{fixed2(x.total)}</b></td><td>{v.total ? Math.round((x.total / v.total) * 100) : 0}%</td></tr>)}</tbody></table></section>
       ))}</div>

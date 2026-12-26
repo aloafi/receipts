@@ -64,7 +64,7 @@ export default function Dashboard({ items, today, company, budget, f, set, onIte
     brief: v.insights.length > 0 && (
             <section className="brief">
               <h2>الخلاصة</h2>
-              <ul>{v.insights.filter((x) => x.id !== 'usual' && !(x.id === 'why' && v.usual)).slice(0, 5).map((x) => { const Icon = ICON[x.tone]; return <li key={x.id} className={x.tone}><Icon /><p>{x.text}{x.ids && <button className="link" onClick={() => setPeek(x)}>شوفها</button>}</p></li>; })}</ul>
+              <ul>{v.insights.slice(0, 5).map((x) => { const Icon = ICON[x.tone]; return <li key={x.id} className={x.tone}><Icon /><p>{x.text}{x.ids && <button className="link" onClick={() => setPeek(x)}>شوفها</button>}</p></li>; })}</ul>
             </section>
           ),
     detail: d && (

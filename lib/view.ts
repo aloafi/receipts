@@ -84,7 +84,8 @@ export function analyze(items: Item[], f: Filter, today: string, budget: number 
     budget: monthly ? budget : null, forecast: soon,
     vat: { total: sum(withVat.map((i) => ({ amount: i.vat! }))), count: withVat.length },
     verified: list.filter((i) => i.verified).length,
-    insights: insights({ list, before, all, r, today, budget: monthly ? budget : null, current, prevLabel: prev?.label ?? '' }),
+    // الحكم والسبب يغنون عن جملة المقارنة بالشهر اللي قبله
+    insights: insights({ list, before, all, r, today, budget: monthly ? budget : null, current, prevLabel: prev?.label ?? '' }).filter((x) => !std || (x.id !== 'why' && x.id !== 'usual')),
   };
 }
 export type View = ReturnType<typeof analyze>;
@@ -99,7 +100,7 @@ export function summaryText(v: View, company: string, link: string | null) {
   const l = [
     `*ملخص الصرف${company ? ` | ${company}` : ''}*`, v.label, '',
     `المجموع: *${money(v.total)} ريال*`,
-    v.change !== null && v.prev ? `${v.change > 0 ? 'أكثر' : 'أقل'} بـ ${Math.round(Math.abs(v.change))}% ${v.prev.label}` : '',
+    v.verdict.text === 'مجموع الصرف' ? '' : `${v.verdict.text}${v.why ? `. ${v.why}` : ''}`,
     `الفواتير: ${v.list.length}، والمتوسط ${round(v.avg.receipt)} ريال`,
     v.budget ? `الميزانية: ${money(v.budget)} ريال، ${v.total <= v.budget ? `والمتبقي ${money(Math.round((v.budget - v.total) * 100) / 100)}` : `والتجاوز ${money(Math.round((v.total - v.budget) * 100) / 100)}`}` : '',
     v.forecast ? `المتوقع نهاية الشهر: ${round(v.forecast)} ريال تقريباً` : '',
